@@ -23,7 +23,7 @@ const CODE_KEY = "safefamily_family_code";
 const LAST_APP_KEY = "safefamily_last_kid_app";
 // Each app's remembered signed-in kid on this device (apps/*/src). Cleared by
 // "Not you?" so the next kid picks their own name.
-const KID_SESSION_KEYS = ["safetunes_kid_profile"];
+const KID_SESSION_KEYS = ["safetunes_kid_profile", "safetube_kid"];
 
 // Every kid app. Retired ones (src/lib/retiredApps.ts: SafeReads "Books" and
 // SafeSpark "Build" since 2026-11-25) are dropped below: no tab, no tile, and

@@ -11,6 +11,35 @@ import KidHome from '../components/kid/KidHome';
 import VideoPlayer from '../components/kid/VideoPlayer';
 import SafeFamilySwitcher from '../components/SafeFamilySwitcher';
 
+// This device's last-picked kid, so relaunching the kid door doesn't ask for
+// the name and PIN again. "Switch kid" and the door's "Not you?" clear it.
+const REMEMBERED_KID_KEY = 'safetube_kid';
+// Kid sessions are signed for 24h; stop reusing one a little before that.
+const KID_SESSION_REUSE_MS = 23 * 60 * 60 * 1000;
+
+function readRememberedKid() {
+  try {
+    const v = JSON.parse(localStorage.getItem(REMEMBERED_KID_KEY) || 'null');
+    return v && typeof v.fc === 'string' && typeof v.pid === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveRememberedKid(fc, profile, session) {
+  if (!fc || !profile?._id) return;
+  try {
+    localStorage.setItem(
+      REMEMBERED_KID_KEY,
+      JSON.stringify({ fc, pid: profile._id, session: session || null, at: Date.now() })
+    );
+  } catch { /* storage blocked: the kid just picks again next time */ }
+}
+
+function forgetRememberedKid() {
+  try { localStorage.removeItem(REMEMBERED_KID_KEY); } catch { /* ignore */ }
+}
+
 export default function KidPlayer() {
   const { familyCode: urlFamilyCode } = useParams();
   // One kid front door: opened directly under the hub, hand off to /play/tube
@@ -214,13 +243,38 @@ export default function KidPlayer() {
   const handleProfileSelect = (profile, session = null) => {
     setSelectedProfile(profile);
     setKidSession(session);
+    saveRememberedKid(familyCode, profile, session);
   };
 
   const handleBackToProfiles = () => {
     setSelectedProfile(null);
     setKidSession(null);
     setPlayingVideo(null);
+    forgetRememberedKid();
   };
+
+  // Relaunch (the kid door reloads this page on every cold start of the
+  // home-screen app): put back the kid this device last picked, as long as
+  // it's the same family and that kid still exists. A different family code
+  // forgets them. The kid session is only reused while it's still fresh.
+  const [restoreTried, setRestoreTried] = useState(false);
+  useEffect(() => {
+    if (restoreTried || selectedProfile || !familyCode || !kidProfiles) return;
+    setRestoreTried(true);
+    const saved = readRememberedKid();
+    if (!saved) return;
+    if (saved.fc !== familyCode) {
+      forgetRememberedKid();
+      return;
+    }
+    const profile = kidProfiles.find((p) => p._id === saved.pid);
+    if (!profile) {
+      forgetRememberedKid();
+      return;
+    }
+    setSelectedProfile(profile);
+    setKidSession(saved.session && saved.at > Date.now() - KID_SESSION_REUSE_MS ? saved.session : null);
+  }, [restoreTried, selectedProfile, familyCode, kidProfiles]);
 
   // Single source of truth for whether playback is currently allowed.
   // Returns a restriction object to block on, or null to allow.
