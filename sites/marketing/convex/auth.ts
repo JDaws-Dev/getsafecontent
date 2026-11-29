@@ -71,7 +71,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
         trialExpiresAt,
         subscriptionStatus: "trial",
         // Grant access to all apps during trial
-        entitledApps: ["safetunes", "safetube", "safereads", "safestudy"],
+        entitledApps: ["safetunes", "safetube", "safestudy"],
         // Initialize onboarding tracking
         onboardingCompleted: {
           safetunes: false,
@@ -90,7 +90,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
         eventData: JSON.stringify({
           trialDays,
           trialExpiresAt,
-          entitledApps: ["safetunes", "safetube", "safereads", "safestudy"],
+          entitledApps: ["safetunes", "safetube", "safestudy"],
         }),
         timestamp: now,
       });
