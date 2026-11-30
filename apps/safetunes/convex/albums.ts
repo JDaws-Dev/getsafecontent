@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { requireOwner } from "./identity";
 import { isOverDailyAllowance } from "./timeControls";
 
@@ -719,7 +719,7 @@ export const getAllAlbumTracksForUser = query({
 });
 
 // Get ALL albums from ALL users (for admin backfill)
-export const getAllAlbumsForBackfill = query({
+export const getAllAlbumsForBackfill = internalQuery({
   args: {},
   handler: async (ctx) => {
     const allAlbums = await ctx.db

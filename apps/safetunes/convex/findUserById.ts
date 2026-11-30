@@ -1,8 +1,8 @@
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 
 // Query to find user and their kids by user ID
-export const findUserAndKids = query({
+export const findUserAndKids = internalQuery({
   args: {
     userId: v.string(),
   },
@@ -26,7 +26,7 @@ export const findUserAndKids = query({
 });
 
 // MIGRATION: Analyze null kidProfileId data
-export const analyzeNullKidProfiles = mutation({
+export const analyzeNullKidProfiles = internalMutation({
   args: {},
   handler: async (ctx) => {
     const songs = await ctx.db.query("approvedSongs").collect();

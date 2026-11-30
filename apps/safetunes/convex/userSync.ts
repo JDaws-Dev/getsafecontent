@@ -21,7 +21,7 @@ function generateFamilyCode(): string {
 /**
  * Get user by email - for use with JWT auth where email comes from the token
  */
-export const getUserByEmail = query({
+export const getUserByEmail = internalQuery({
   args: { email: v.string() },
   handler: async (ctx, args) => {
     return await ctx.db
@@ -286,7 +286,7 @@ export const verifyCentralAccess = action({
 
       // Sync local subscription status with central if different
       if (result.subscriptionStatus && result.subscriptionStatus !== user.subscriptionStatus) {
-        await ctx.runMutation(api.userSync.syncFromCentralAccess, {
+        await ctx.runMutation(internal.userSync.syncFromCentralAccess, {
           email: args.email,
           subscriptionStatus: result.subscriptionStatus,
           subscriptionEndsAt: result.subscriptionEndsAt,
@@ -294,7 +294,7 @@ export const verifyCentralAccess = action({
         });
       } else {
         // Just update the cache expiry
-        await ctx.runMutation(api.userSync.updateCentralAccessCache, {
+        await ctx.runMutation(internal.userSync.updateCentralAccessCache, {
           email: args.email,
         });
       }
@@ -324,7 +324,7 @@ export const verifyCentralAccess = action({
  * Called by verifyCentralAccess action when central status differs.
  * With JWT auth, email is passed from the action.
  */
-export const syncFromCentralAccess = mutation({
+export const syncFromCentralAccess = internalMutation({
   args: {
     email: v.string(),
     subscriptionStatus: v.string(),
@@ -356,7 +356,7 @@ export const syncFromCentralAccess = mutation({
  * Update the central access cache expiry without changing subscription status.
  * With JWT auth, email is passed from the action.
  */
-export const updateCentralAccessCache = mutation({
+export const updateCentralAccessCache = internalMutation({
   args: {
     email: v.string(),
   },

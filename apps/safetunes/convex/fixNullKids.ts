@@ -1,4 +1,4 @@
-import { internalMutation, mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 
 // MIGRATION: Fix null kidProfileId songs by copying to all kids
@@ -203,7 +203,7 @@ export const fixAlbums = internalMutation({
 });
 
 // Analyze how many null kidProfileId records exist
-export const analyze = mutation({
+export const analyze = internalMutation({
   args: {},
   handler: async (ctx) => {
     const songs = await ctx.db.query("approvedSongs").collect();

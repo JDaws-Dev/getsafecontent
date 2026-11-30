@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, mutation, internalMutation, MutationCtx } from "./_generated/server";
+import { query, mutation, internalMutation, internalQuery, MutationCtx } from "./_generated/server";
 import { Doc } from "./_generated/dataModel";
 // getKidProfiles + createKidProfile stay SOFT (reachable from the tokenless kid
 // family-code path); all other parent-only endpoints use the hard variants.
@@ -67,7 +67,7 @@ export const getKidProfile = query({
 
 // Verify kid PIN (read-only compat shim — prefer attemptKidPin, which
 // enforces the failed-attempt lockout).
-export const verifyKidPin = query({
+export const verifyKidPin = internalQuery({
   args: {
     profileId: v.id("kidProfiles"),
     pin: v.string(),

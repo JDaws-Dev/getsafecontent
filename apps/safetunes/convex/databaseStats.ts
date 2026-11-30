@@ -1,7 +1,7 @@
-import { query } from "./_generated/server";
+import { internalQuery } from "./_generated/server";
 
 // Query to get database statistics
-export const getDatabaseStats = query({
+export const getDatabaseStats = internalQuery({
   args: {},
   handler: async (ctx) => {
     const users = await ctx.db.query("users").collect();

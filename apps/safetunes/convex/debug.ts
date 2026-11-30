@@ -1,8 +1,8 @@
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 
 // DEBUG: Analyze songs/albums with null kidProfileId
-export const analyzeNullKidProfiles = mutation({
+export const analyzeNullKidProfiles = internalMutation({
   args: {},
   handler: async (ctx) => {
     const songs = await ctx.db.query("approvedSongs").collect();
@@ -208,7 +208,7 @@ export const fixNullKidProfileAlbums = internalMutation({
 });
 
 // Debug query to see all album records for an album
-export const debugAlbumRecords = query({
+export const debugAlbumRecords = internalQuery({
   args: {
     userId: v.id("users"),
     appleAlbumId: v.string(),
@@ -237,7 +237,7 @@ export const debugAlbumRecords = query({
 });
 
 // Debug: Find all songs/albums matching a search term
-export const findContentByName = query({
+export const findContentByName = internalQuery({
   args: {
     searchTerm: v.string(),
   },

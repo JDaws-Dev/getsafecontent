@@ -1,7 +1,7 @@
-import { query } from "./_generated/server";
+import { internalQuery } from "./_generated/server";
 
 // Query to find all kid profiles across all users
-export const findAllKids = query({
+export const findAllKids = internalQuery({
   args: {},
   handler: async (ctx) => {
     const allKids = await ctx.db.query("kidProfiles").collect();

@@ -1,7 +1,7 @@
-import { mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 
 // DEBUG: Find songs with library IDs (i.xxx) that won't work for other users
-export const findBrokenSongIds = mutation({
+export const findBrokenSongIds = internalMutation({
   args: {},
   handler: async (ctx) => {
     const songs = await ctx.db.query("approvedSongs").collect();

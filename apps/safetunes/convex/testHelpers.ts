@@ -1,9 +1,9 @@
 // Test helper functions for manual testing
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 
 // Get first user for testing
-export const getFirstUser = query({
+export const getFirstUser = internalQuery({
   args: {},
   handler: async (ctx) => {
     const user = await ctx.db.query("users").first();
@@ -12,7 +12,7 @@ export const getFirstUser = query({
 });
 
 // Get first kid profile for testing
-export const getFirstKidProfile = query({
+export const getFirstKidProfile = internalQuery({
   args: {},
   handler: async (ctx) => {
     const kid = await ctx.db.query("kidProfiles").first();
@@ -21,7 +21,7 @@ export const getFirstKidProfile = query({
 });
 
 // MIGRATION: Analyze null kidProfileId data
-export const analyzeNullKidProfiles = mutation({
+export const analyzeNullKidProfiles = internalMutation({
   args: {},
   handler: async (ctx) => {
     const songs = await ctx.db.query("approvedSongs").collect();

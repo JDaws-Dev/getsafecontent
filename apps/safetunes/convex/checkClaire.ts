@@ -1,7 +1,7 @@
-import { mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 
 // REPURPOSED: Analyze null kidProfileId data (was checkClaireAlbums)
-export const checkClaireAlbums = mutation({
+export const checkClaireAlbums = internalMutation({
   handler: async (ctx) => {
     const songs = await ctx.db.query("approvedSongs").collect();
     const albums = await ctx.db.query("approvedAlbums").collect();

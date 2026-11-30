@@ -1,8 +1,8 @@
-import { query } from "./_generated/server";
+import { internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 
 // Query to find a specific kid profile by ID
-export const findKidById = query({
+export const findKidById = internalQuery({
   args: {
     kidId: v.string(),
   },
@@ -17,7 +17,7 @@ export const findKidById = query({
 });
 
 // Query to search for kids by name
-export const findKidsByName = query({
+export const findKidsByName = internalQuery({
   args: {
     name: v.string(),
   },

@@ -1,7 +1,7 @@
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 
 // DEBUG: Analyze songs/albums with null kidProfileId
-export const analyze = mutation({
+export const analyze = internalMutation({
   args: {},
   handler: async (ctx) => {
     const songs = await ctx.db.query("approvedSongs").collect();
