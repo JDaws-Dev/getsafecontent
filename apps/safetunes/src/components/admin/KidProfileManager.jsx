@@ -16,7 +16,7 @@ function KidProfileManager() {
 
   // Convex hooks
   const kidProfiles = useQuery(api.kidProfiles.getKidProfiles,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   );
   const createKidProfile = useMutation(api.kidProfiles.createKidProfile);
   const deleteKidProfile = useMutation(api.kidProfiles.deleteKidProfile);
@@ -54,6 +54,7 @@ function KidProfileManager() {
 
     try {
       await createKidProfile({
+        userToken: token ?? undefined,
         userId: user._id,
         name: formData.name,
         avatar: formData.avatar,

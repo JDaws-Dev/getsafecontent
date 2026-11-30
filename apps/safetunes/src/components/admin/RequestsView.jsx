@@ -1483,8 +1483,8 @@ function RequestsView({ user }) {
   const deniedAlbumRequests = useQuery(api.albumRequests.getDeniedRequests, user ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];
   const deniedSongRequests = useQuery(api.songRequests.getDeniedSongRequests, user ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];
   const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];
-  const blockedSearches = useQuery(api.blockedSearches.getBlockedSearches, user ? { userId: user._id } : 'skip') || [];
-  const unreadBlockedSearchesCount = useQuery(api.blockedSearches.getUnreadBlockedSearchesCount, user ? { userId: user._id } : 'skip') || 0;
+  const blockedSearches = useQuery(api.blockedSearches.getBlockedSearches, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
+  const unreadBlockedSearchesCount = useQuery(api.blockedSearches.getUnreadBlockedSearchesCount, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || 0;
 
   // Get album IDs for cached AI scan lookup
   const albumIds = useMemo(() => {
@@ -1598,7 +1598,7 @@ function RequestsView({ user }) {
   // Mark blocked as read
   useEffect(() => {
     if (activeTab === 'blocked' && unreadBlockedSearchesCount > 0) {
-      markAllBlockedSearchesAsRead({ userId: user._id });
+      markAllBlockedSearchesAsRead({ userToken: token ?? undefined, userId: user._id });
     }
   }, [activeTab, unreadBlockedSearchesCount]);
 
@@ -1856,7 +1856,7 @@ function RequestsView({ user }) {
 
   const handleDeleteBlockedSearch = async (searchId) => {
     try {
-      await deleteBlockedSearch({ searchId });
+      await deleteBlockedSearch({ userToken: token ?? undefined, searchId });
       showToast('Removed', 'success');
     } catch {
       showToast('Failed to remove', 'error');
@@ -1875,12 +1875,14 @@ function RequestsView({ user }) {
     try {
       if (isAlbum) {
         await toggleAlbumArtworkEverywhere({
+          userToken: token ?? undefined,
           userId: user._id,
           appleAlbumId: request.appleAlbumId,
           hideArtwork: newHidden,
         });
       } else {
         await toggleSongArtworkEverywhere({
+          userToken: token ?? undefined,
           userId: user._id,
           appleSongId: request.appleSongId,
           hideArtwork: newHidden,
@@ -2049,7 +2051,7 @@ function RequestsView({ user }) {
                   <button
                     onClick={async () => {
                       if (window.confirm('Clear all?')) {
-                        await clearAllBlockedSearches({ userId: user._id });
+                        await clearAllBlockedSearches({ userToken: token ?? undefined, userId: user._id });
                       }
                     }}
                     className="text-xs text-red-600 font-medium"

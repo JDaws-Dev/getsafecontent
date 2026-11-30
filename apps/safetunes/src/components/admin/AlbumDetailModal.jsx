@@ -3,8 +3,10 @@ import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import { AVATAR_ICONS, COLORS } from '../../constants/avatars';
 import musicKitService from '../../config/musickit';
+import { useAuth } from '../../contexts/AuthContext';
 
 function AlbumDetailModal({ isOpen, onClose, albumId, userId, mode = 'library', onReviewSong }) {
+  const { token } = useAuth();
   // mode: 'library' = managing per-kid song assignments (no discover toggle)
   //       'discover' = not used here - discover has its own modal
   // Per-kid track selections: Map<kidId, Set<trackId>>
@@ -27,7 +29,7 @@ function AlbumDetailModal({ isOpen, onClose, albumId, userId, mode = 'library', 
   // Fetch album data with tracks
   const albumData = useQuery(
     api.albums.getAlbumWithTracks,
-    isOpen && albumId && userId ? { userId, appleAlbumId: albumId } : 'skip'
+    isOpen && albumId && userId ? { userToken: token ?? undefined, userId, appleAlbumId: albumId } : 'skip'
   );
 
   const approveAlbumTracks = useMutation(api.albums.approveAlbumTracks);
@@ -90,6 +92,7 @@ function AlbumDetailModal({ isOpen, onClose, albumId, userId, mode = 'library', 
         }));
 
         await storeAlbumTracks({
+          userToken: token ?? undefined,
           userId,
           appleAlbumId: albumId,
           tracks: formattedTracks,
@@ -270,6 +273,7 @@ function AlbumDetailModal({ isOpen, onClose, albumId, userId, mode = 'library', 
         // Approve selected tracks for this kid
         if (selectedTrackArray.length > 0) {
           await approveAlbumTracks({
+            userToken: token ?? undefined,
             userId,
             appleAlbumId: albumId,
             trackIds: selectedTrackArray,
@@ -292,6 +296,7 @@ function AlbumDetailModal({ isOpen, onClose, albumId, userId, mode = 'library', 
         const tracksToRemove = allTrackIds.filter(id => !selectedTracks.has(id));
         if (tracksToRemove.length > 0) {
           await removeAlbumTracksForKids({
+            userToken: token ?? undefined,
             userId,
             trackIds: tracksToRemove,
             kidProfileIds: [kid._id],
@@ -325,6 +330,7 @@ function AlbumDetailModal({ isOpen, onClose, albumId, userId, mode = 'library', 
   const handleToggleArtwork = async () => {
     try {
       await toggleAlbumArtworkEverywhere({
+        userToken: token ?? undefined,
         userId,
         appleAlbumId: albumId,
         hideArtwork: !hideArtwork,
@@ -343,6 +349,7 @@ function AlbumDetailModal({ isOpen, onClose, albumId, userId, mode = 'library', 
 
     try {
       await removeAlbumEverywhere({
+        userToken: token ?? undefined,
         userId,
         appleAlbumId: albumId,
       });

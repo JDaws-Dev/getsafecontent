@@ -1,7 +1,7 @@
 "use node";
 
 import { v } from "convex/values";
-import { action, internalAction } from "./_generated/server";
+import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 
 // Internal action to send Expo push notification
@@ -69,7 +69,7 @@ export const notifyParentOfRequest = internalAction({
   },
   handler: async (ctx, args) => {
     // Get user's push token
-    const user = await ctx.runQuery(api.users.getUser, { userId: args.userId });
+    const user = await ctx.runQuery(internal.users.getUserInternal, { userId: args.userId });
 
     if (!user?.expoPushToken) {
       console.log(`No push token for user ${args.userId}`);
@@ -100,7 +100,7 @@ export const notifyKidOfReview = internalAction({
   },
   handler: async (ctx, args) => {
     // Get kid's push token
-    const kid = await ctx.runQuery(api.kidProfiles.getKidProfile, { profileId: args.kidProfileId });
+    const kid = await ctx.runQuery(internal.kidProfiles.getKidProfileInternal, { profileId: args.kidProfileId });
 
     if (!kid?.expoPushToken) {
       console.log(`No push token for kid ${args.kidProfileId}`);
@@ -120,24 +120,6 @@ export const notifyKidOfReview = internalAction({
       data: {
         url: isApproved ? "/app" : "/app",
         type: isApproved ? "request_approved" : "request_denied",
-      },
-    });
-  },
-});
-
-// Test push notification (for debugging)
-export const testExpoPushNotification = action({
-  args: {
-    expoPushToken: v.string(),
-  },
-  handler: async (ctx, args) => {
-    return await ctx.runAction(internal.expoPushNotifications.sendExpoPushNotificationInternal, {
-      expoPushToken: args.expoPushToken,
-      title: "Test Notification",
-      body: "Push notifications are working!",
-      data: {
-        url: "/app",
-        type: "test",
       },
     });
   },

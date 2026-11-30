@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { requireTunesUser } from "./identity";
 
 // Delete a user and all their associated data by email (admin use via HTTP endpoint)
 export const deleteUserByEmailInternal = internalMutation({
@@ -257,23 +258,16 @@ export const getAllUsersWithKids = internalQuery({
 
 /**
  * Delete own account - user-facing mutation for self-service account deletion.
- * With JWT auth, the email is passed from the authenticated frontend context.
+ * The account comes from the VERIFIED login token, never a client-supplied
+ * email (which let anyone wipe any family by typing theirs).
  * Uses the same deletion logic as deleteUserByEmailInternal.
  */
 export const deleteOwnAccount = mutation({
   args: {
-    email: v.string(),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    // Find user by email
-    const user = await ctx.db
-      .query("users")
-      .withIndex("email", (q) => q.eq("email", args.email.toLowerCase()))
-      .first();
-
-    if (!user) {
-      throw new Error("User not found");
-    }
+    const user = await requireTunesUser(ctx, args.userToken);
 
     // Get kid profiles first (needed for cascade deletes)
     const kidProfiles = await ctx.db

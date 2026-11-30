@@ -1,4 +1,4 @@
-import { mutation, query, internalMutation } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 
@@ -6,7 +6,7 @@ import { v } from "convex/values";
  * Add a new music request to the email notification batch
  * This prevents spam by batching multiple requests within 15 minutes
  */
-export const addRequestToBatch = mutation({
+export const addRequestToBatch = internalMutation({
   args: {
     userId: v.id("users"),
     requestType: v.string(), // "album_request" | "song_request"
@@ -107,7 +107,7 @@ export const addRequestToBatch = mutation({
 /**
  * Get all batches ready to be sent (internal use by scheduled function)
  */
-export const getBatchesReadyToSend = query({
+export const getBatchesReadyToSend = internalQuery({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
@@ -140,7 +140,7 @@ export const markBatchAsSent = internalMutation({
 /**
  * Get pending batches for a user (for admin dashboard visibility)
  */
-export const getPendingBatchesForUser = query({
+export const getPendingBatchesForUser = internalQuery({
   args: {
     userId: v.id("users"),
   },

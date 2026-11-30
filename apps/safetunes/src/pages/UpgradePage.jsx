@@ -14,7 +14,7 @@ const isNativeApp = typeof window !== 'undefined' && (
 
 function UpgradePage() {
   const [searchParams] = useSearchParams();
-  const { user: centralUser, isAuthenticated } = useAuth();
+  const { user: centralUser, isAuthenticated, token } = useAuth();
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -22,7 +22,7 @@ function UpgradePage() {
   // Get local SafeTunes user data by email
   const localUser = useQuery(
     api.userSync.getSafeTunesUserByEmail,
-    centralUser?.email ? { email: centralUser.email } : "skip"
+    centralUser?.email ? { email: centralUser.email, userToken: token ?? undefined } : "skip"
   );
   const currentUser = localUser;
 

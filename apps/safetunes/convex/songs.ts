@@ -1,11 +1,13 @@
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
+import { requireOwner, requireOwnedDoc, requireKidsOfOwner } from "./identity";
 import { isOverDailyAllowance } from "./timeControls";
 
 // Get all approved songs for a user (EXCLUDES Discover-only songs)
 export const getApprovedSongs = query({
-  args: { userId: v.id("users") },
+  args: { userToken: v.optional(v.string()), userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     const songs = await ctx.db
       .query("approvedSongs")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -65,7 +67,7 @@ export const getApprovedSongsForKid = query({
 });
 
 // Check if a song is approved
-export const isSongApproved = query({
+export const isSongApproved = internalQuery({
   args: {
     userId: v.id("users"),
     appleSongId: v.string(),
@@ -85,6 +87,7 @@ export const isSongApproved = query({
 // Approve a song
 export const approveSong = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     kidProfileId: v.optional(v.id("kidProfiles")),
     appleSongId: v.string(),
@@ -103,6 +106,8 @@ export const approveSong = mutation({
     trackNumber: v.optional(v.number()), // Track number in album
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
+    await requireKidsOfOwner(ctx, args.userId, [args.kidProfileId, ...(args.featuredForKids ?? [])]);
     // CRITICAL: Library songs (non-featured) MUST have a kidProfileId
     // Only Discover songs (featured=true) can skip kidProfileId
     if (args.featured !== true && !args.kidProfileId) {
@@ -170,9 +175,11 @@ export const approveSong = mutation({
 // Remove an approved song
 export const removeApprovedSong = mutation({
   args: {
+    userToken: v.optional(v.string()),
     songId: v.id("approvedSongs"),
   },
   handler: async (ctx, args) => {
+    await requireOwnedDoc(ctx, args.userToken, args.songId);
     await ctx.db.delete(args.songId);
   },
 });
@@ -180,10 +187,12 @@ export const removeApprovedSong = mutation({
 // Remove an approved song by appleSongId and userId
 export const removeApprovedSongByAppleId = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleSongId: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     const songs = await ctx.db
       .query("approvedSongs")
       .withIndex("by_user_and_song", (q) =>
@@ -203,11 +212,13 @@ export const removeApprovedSongByAppleId = mutation({
 // Toggle artwork visibility for a song and its album
 export const toggleSongArtwork = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleSongId: v.string(),
     hideArtwork: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Find the song
     const songs = await ctx.db
       .query("approvedSongs")
@@ -265,10 +276,12 @@ export const toggleSongArtwork = mutation({
 // Get album tracks from database
 export const getAlbumTracks = query({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     const tracks = await ctx.db
       .query("albumTracks")
       .withIndex("by_user_and_album", (q) =>
@@ -283,10 +296,12 @@ export const getAlbumTracks = query({
 // Remove song from BOTH Library and Discover (everywhere)
 export const removeSongEverywhere = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleSongId: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Find ALL instances of this song for this user (Library + Discover)
     const songs = await ctx.db
       .query("approvedSongs")
@@ -307,6 +322,7 @@ export const removeSongEverywhere = mutation({
 // Toggle song access for a specific kid (add or remove)
 export const toggleSongForKid = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     kidProfileId: v.id("kidProfiles"),
     appleSongId: v.string(),
@@ -321,6 +337,8 @@ export const toggleSongForKid = mutation({
     forceRemove: v.optional(v.boolean()), // If true, only remove (don't add)
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
+    await requireKidsOfOwner(ctx, args.userId, [args.kidProfileId]);
     // Check if song exists for this specific kid
     const existingSong = await ctx.db
       .query("approvedSongs")
@@ -360,8 +378,9 @@ export const toggleSongForKid = mutation({
 
 // Get song access status for all kids (which kids have access to which songs)
 export const getSongAccessByKid = query({
-  args: { userId: v.id("users") },
+  args: { userToken: v.optional(v.string()), userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Get all approved songs for this user
     const songs = await ctx.db
       .query("approvedSongs")
@@ -387,6 +406,7 @@ export const getSongAccessByKid = query({
 // Bulk assign songs to a kid (copy from another kid or add multiple)
 export const bulkAssignSongsToKid = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     kidProfileId: v.id("kidProfiles"),
     songs: v.array(v.object({
@@ -402,6 +422,8 @@ export const bulkAssignSongsToKid = mutation({
     })),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
+    await requireKidsOfOwner(ctx, args.userId, [args.kidProfileId]);
     let added = 0;
     let skipped = 0;
 
@@ -444,11 +466,13 @@ export const bulkAssignSongsToKid = mutation({
 // Hide/unhide artwork for song EVERYWHERE (Library + Discover + its album)
 export const toggleSongArtworkEverywhere = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleSongId: v.string(),
     hideArtwork: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Find ALL instances of this song
     const songs = await ctx.db
       .query("approvedSongs")
@@ -503,7 +527,7 @@ export const toggleSongArtworkEverywhere = mutation({
 });
 
 // Get songs missing appleAlbumId for a user (for backfill)
-export const getSongsMissingAlbumId = query({
+export const getSongsMissingAlbumId = internalQuery({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     const songs = await ctx.db
@@ -517,7 +541,7 @@ export const getSongsMissingAlbumId = query({
 });
 
 // Update song with album ID (for backfill)
-export const updateSongAlbumId = mutation({
+export const updateSongAlbumId = internalMutation({
   args: {
     songId: v.id("approvedSongs"),
     appleAlbumId: v.string(),
@@ -531,7 +555,7 @@ export const updateSongAlbumId = mutation({
 });
 
 // Bulk update songs with album IDs (more efficient)
-export const bulkUpdateSongAlbumIds = mutation({
+export const bulkUpdateSongAlbumIds = internalMutation({
   args: {
     updates: v.array(v.object({
       songId: v.id("approvedSongs"),

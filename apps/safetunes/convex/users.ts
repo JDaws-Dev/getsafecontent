@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation, internalQuery } from "./_generated/server";
+import { requireOwner } from "./identity";
 
 // Get user by email
 export const getUserByEmail = internalQuery({
@@ -12,11 +13,34 @@ export const getUserByEmail = internalQuery({
   },
 });
 
-// Get user by ID
+// Get the signed-in parent's own full user record. Parent-only: it carries
+// the family code, Stripe ids and push tokens.
 export const getUser = query({
+  args: { userId: v.id("users"), userToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
+    return await ctx.db.get(args.userId);
+  },
+});
+
+// Server-side lookup for internal callers (push notifications).
+export const getUserInternal = internalQuery({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     return await ctx.db.get(args.userId);
+  },
+});
+
+// KID PATH: the only parent settings the kid screen needs, by the kid's own
+// profile id. No email, family code, Stripe ids or tokens.
+export const getFamilySettingsForKid = query({
+  args: { kidProfileId: v.id("kidProfiles") },
+  handler: async (ctx, args) => {
+    const kid = await ctx.db.get(args.kidProfileId);
+    if (!kid) return null;
+    const parent = await ctx.db.get(kid.userId);
+    if (!parent) return null;
+    return { globalHideArtwork: parent.globalHideArtwork ?? false };
   },
 });
 
@@ -31,7 +55,7 @@ function generateFamilyCode(): string {
 }
 
 // Create a new user
-export const createUser = mutation({
+export const createUser = internalMutation({
   args: {
     email: v.string(),
     passwordHash: v.string(),
@@ -146,41 +170,34 @@ export const updateSubscriptionByStripeId = internalMutation({
 });
 
 // Update user profile
+// Email is deliberately NOT updatable: it's the join key with Marketing
+// Central (the verified token's identity). Letting it change here would let a
+// parent take over another family's row or orphan their own account.
 export const updateUser = mutation({
   args: {
     userId: v.id("users"),
+    userToken: v.optional(v.string()),
     name: v.optional(v.string()),
-    email: v.optional(v.string()),
     appleMusicAuthorized: v.optional(v.boolean()),
     appleMusicAuthDate: v.optional(v.number()),
     onboardingCompleted: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const { userId, ...updates } = args;
+    await requireOwner(ctx, args.userToken, args.userId);
+    const { userId, name, appleMusicAuthorized, appleMusicAuthDate, onboardingCompleted } = args;
 
     // Filter out undefined values
     const definedUpdates = Object.fromEntries(
-      Object.entries(updates).filter(([_, value]) => value !== undefined)
+      Object.entries({ name, appleMusicAuthorized, appleMusicAuthDate, onboardingCompleted })
+        .filter(([_, value]) => value !== undefined)
     );
-
-    // If updating email, check it's not taken
-    if (definedUpdates.email) {
-      const existing = await ctx.db
-        .query("users")
-        .withIndex("email", (q) => q.eq("email", definedUpdates.email as string))
-        .first();
-
-      if (existing && existing._id !== userId) {
-        throw new Error("Email already in use");
-      }
-    }
 
     await ctx.db.patch(userId, definedUpdates);
   },
 });
 
 // Change user password
-export const changePassword = mutation({
+export const changePassword = internalMutation({
   args: {
     userId: v.id("users"),
     currentPasswordHash: v.string(),
@@ -208,7 +225,7 @@ export const changePassword = mutation({
 });
 
 // Regenerate family code for a user
-export const regenerateFamilyCode = mutation({
+export const regenerateFamilyCode = internalMutation({
   args: {
     userId: v.id("users"),
   },
@@ -237,7 +254,7 @@ export const regenerateFamilyCode = mutation({
 });
 
 // Regenerate family code for a user by email
-export const regenerateFamilyCodeByEmail = mutation({
+export const regenerateFamilyCodeByEmail = internalMutation({
   args: {
     email: v.string(),
   },
@@ -276,7 +293,7 @@ export const regenerateFamilyCodeByEmail = mutation({
 });
 
 // Update notification preferences
-export const updateNotificationPreferences = mutation({
+export const updateNotificationPreferences = internalMutation({
   args: {
     userId: v.id("users"),
     notifyOnRequest: v.optional(v.boolean()),
@@ -302,8 +319,10 @@ export const setGlobalHideArtwork = mutation({
   args: {
     userId: v.id("users"),
     globalHideArtwork: v.boolean(),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     await ctx.db.patch(args.userId, {
       globalHideArtwork: args.globalHideArtwork,
     });
@@ -526,8 +545,9 @@ export const syncFamilyCodeByEmailInternal = internalMutation({
 // Parent's timezone, captured from the browser on dashboard load. Decides the
 // day boundary for listening minutes AND the clock for allowed hours.
 export const setTimezone = mutation({
-  args: { userId: v.id("users"), timezone: v.string() },
+  args: { userId: v.id("users"), timezone: v.string(), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     if (!/^[A-Za-z_]+\/[A-Za-z_\/+-]+$/.test(args.timezone)) return;
     await ctx.db.patch(args.userId, { timezone: args.timezone });
   },

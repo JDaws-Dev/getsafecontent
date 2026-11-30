@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import { requireOwner } from "./identity";
+import { requireOwner, requireOwnedDoc, requireKidsOfOwner, kidOrParent } from "./identity";
+import type { Id } from "./_generated/dataModel";
 import { isOverDailyAllowance } from "./timeControls";
 
 // ============================================================================
@@ -113,7 +114,7 @@ export const getApprovedAlbumsForKid = query({
 });
 
 // Check if an album is approved
-export const isAlbumApproved = query({
+export const isAlbumApproved = internalQuery({
   args: {
     userId: v.id("users"),
     appleAlbumId: v.string(),
@@ -133,6 +134,7 @@ export const isAlbumApproved = query({
 // Approve an album (UNIFIED: creates ONE record per album, regardless of kids)
 export const approveAlbum = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     kidProfileId: v.optional(v.id("kidProfiles")), // DEPRECATED - kept for backwards compat
     appleAlbumId: v.string(),
@@ -155,6 +157,8 @@ export const approveAlbum = mutation({
     }))),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
+    await requireKidsOfOwner(ctx, args.userId, [args.kidProfileId]);
     console.log('[approveAlbum] Called with:', {
       userId: args.userId,
       appleAlbumId: args.appleAlbumId,
@@ -260,9 +264,11 @@ async function storeAlbumTracksInternal(
 // Remove an approved album
 export const removeApprovedAlbum = mutation({
   args: {
+    userToken: v.optional(v.string()),
     albumId: v.id("approvedAlbums"),
   },
   handler: async (ctx, args) => {
+    await requireOwnedDoc(ctx, args.userToken, args.albumId);
     await ctx.db.delete(args.albumId);
   },
 });
@@ -270,11 +276,13 @@ export const removeApprovedAlbum = mutation({
 // Remove an album for specific kids
 export const removeAlbumForKids = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
     kidProfileIds: v.array(v.id("kidProfiles")),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Find all album instances for this user and apple album ID
     const albums = await ctx.db
       .query("approvedAlbums")
@@ -298,11 +306,13 @@ export const removeAlbumForKids = mutation({
 // Toggle artwork visibility for an album
 export const toggleAlbumArtwork = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
     hideArtwork: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Find all instances of this album for this user (could be multiple for different kid profiles)
     const albums = await ctx.db
       .query("approvedAlbums")
@@ -345,11 +355,13 @@ export const toggleAlbumArtwork = mutation({
 // Refresh artwork URL for an album
 export const refreshAlbumArtwork = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
     artworkUrl: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Find all instances of this album for this user
     const albums = await ctx.db
       .query("approvedAlbums")
@@ -508,8 +520,9 @@ export const getAlbumsWithApprovedSongs = query({
 
 // Get all albums with approved songs for admin (user-level)
 export const getAlbumsWithApprovedSongsForUser = query({
-  args: { userId: v.id("users") },
+  args: { userToken: v.optional(v.string()), userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Get all approved songs for this user
     const allApprovedSongs = await ctx.db
       .query("approvedSongs")
@@ -653,7 +666,7 @@ export const getAlbumsWithApprovedSongsForUser = query({
 });
 
 // Approve multiple albums at once (for playlist import)
-export const approveMultipleAlbums = mutation({
+export const approveMultipleAlbums = internalMutation({
   args: {
     userId: v.id("users"),
     kidProfileId: v.optional(v.id("kidProfiles")),
@@ -706,8 +719,9 @@ export const approveMultipleAlbums = mutation({
 
 // Get all album tracks for a user (for search)
 export const getAllAlbumTracksForUser = query({
-  args: { userId: v.id("users") },
+  args: { userToken: v.optional(v.string()), userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Use the by_user index to efficiently query tracks for this user
     const tracks = await ctx.db
       .query("albumTracks")
@@ -756,10 +770,12 @@ export const getAllAlbumsForBackfill = internalQuery({
 // Remove album from BOTH Library and Discover (everywhere)
 export const removeAlbumEverywhere = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     console.log("[removeAlbumEverywhere] Starting removal for:", args.appleAlbumId);
 
     try {
@@ -829,11 +845,13 @@ export const removeAlbumEverywhere = mutation({
 // Remove partial album (by name) - for albums that don't have appleAlbumId
 export const removePartialAlbumByName = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     albumName: v.string(),
     artistName: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     console.log("[removePartialAlbumByName] Starting removal for:", args.albumName, "by", args.artistName);
 
     try {
@@ -864,11 +882,13 @@ export const removePartialAlbumByName = mutation({
 // Hide/unhide artwork for album EVERYWHERE (Library + Discover)
 export const toggleAlbumArtworkEverywhere = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
     hideArtwork: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Find ALL instances of this album
     const albums = await ctx.db
       .query("approvedAlbums")
@@ -919,11 +939,13 @@ export const toggleAlbumArtworkEverywhere = mutation({
 // Hide/unhide artwork by album NAME (fallback when no appleAlbumId)
 export const toggleAlbumArtworkByName = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     albumName: v.string(),
     hideArtwork: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Find ALL album instances with this name
     const allAlbums = await ctx.db
       .query("approvedAlbums")
@@ -965,10 +987,12 @@ export const toggleAlbumArtworkByName = mutation({
 // UNIFIED MODEL: One album record, kid access determined by approvedSongs
 export const getAlbumWithTracks = query({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Get THE album record (UNIFIED: only one per album)
     const album = await ctx.db
       .query("approvedAlbums")
@@ -1047,6 +1071,7 @@ export const getAlbumWithTracks = query({
 // Album can be BOTH in Library (for some kids) AND Discoverable (for all kids)
 export const approveAlbumTracks = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
     trackIds: v.array(v.string()),
@@ -1063,6 +1088,8 @@ export const approveAlbumTracks = mutation({
     hideArtwork: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
+    await requireKidsOfOwner(ctx, args.userId, args.kidProfileIds);
     console.log('[approveAlbumTracks] Approving', args.trackIds.length, 'tracks for', args.kidProfileIds.length, 'kids');
 
     // For each kid profile
@@ -1141,11 +1168,13 @@ export const approveAlbumTracks = mutation({
 // Remove specific tracks for specific kids
 export const removeAlbumTracksForKids = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     trackIds: v.array(v.string()),
     kidProfileIds: v.optional(v.array(v.id("kidProfiles"))), // If empty, remove for all kids
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     for (const trackId of args.trackIds) {
       const songs = await ctx.db
         .query("approvedSongs")
@@ -1172,6 +1201,10 @@ export const removeAlbumTracksForKids = mutation({
 // Store album tracks (called from frontend when album has no tracks stored)
 export const storeAlbumTracks = mutation({
   args: {
+    userToken: v.optional(v.string()),
+    // Kid path (Discover → "Add to Library"): no parent token, so the kid's own
+    // profile must be given and the album must be in that kid's Discover.
+    kidProfileId: v.optional(v.id("kidProfiles")),
     userId: v.id("users"),
     appleAlbumId: v.string(),
     tracks: v.array(v.object({
@@ -1184,6 +1217,16 @@ export const storeAlbumTracks = mutation({
     })),
   },
   handler: async (ctx, args) => {
+    if (args.userToken) {
+      await requireOwner(ctx, args.userToken, args.userId);
+    } else {
+      if (!args.kidProfileId) throw new Error("Please sign in again.");
+      const kid = await ctx.db.get(args.kidProfileId);
+      if (!kid || kid.userId !== args.userId) throw new Error("You don't have access to that.");
+      if (!(await isAlbumInKidsDiscover(ctx, args.userId, args.appleAlbumId, args.kidProfileId))) {
+        throw new Error("That album isn't in Discover.");
+      }
+    }
     // Check if tracks already exist
     const existingTracks = await ctx.db
       .query("albumTracks")
@@ -1224,8 +1267,32 @@ export const storeAlbumTracks = mutation({
 // entries for all tracks in the album, giving them library access
 // ============================================================================
 
+/**
+ * True when the parent put this album in Discover AND this kid may see it
+ * (featuredForKids empty = every kid). The kid-side library writes below are
+ * only allowed for such albums — before this, anyone holding a kid id could
+ * copy ANY album's tracks into that kid's library.
+ */
+async function isAlbumInKidsDiscover(
+  ctx: { db: any },
+  userId: Id<"users">,
+  appleAlbumId: string,
+  kidProfileId: Id<"kidProfiles">,
+): Promise<boolean> {
+  const records = await ctx.db
+    .query("approvedAlbums")
+    .withIndex("by_user_and_album", (q: any) => q.eq("userId", userId).eq("appleAlbumId", appleAlbumId))
+    .collect();
+  return records.some(
+    (a: { featured?: boolean; featuredForKids?: string[] }) =>
+      a.featured === true &&
+      (!a.featuredForKids || a.featuredForKids.length === 0 || a.featuredForKids.includes(kidProfileId)),
+  );
+}
+
 export const addDiscoverAlbumToKidLibrary = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     kidProfileId: v.id("kidProfiles"),
     appleAlbumId: v.string(),
@@ -1239,6 +1306,12 @@ export const addDiscoverAlbumToKidLibrary = mutation({
     hideArtwork: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    // Kid write: the family comes from the kid profile, never the client arg.
+    const kid = await kidOrParent(ctx, args.userToken, args.kidProfileId);
+    if (kid.userId !== args.userId) throw new Error("You don't have access to that.");
+    if (!(await isAlbumInKidsDiscover(ctx, kid.userId, args.appleAlbumId, args.kidProfileId))) {
+      throw new Error("That album isn't in Discover.");
+    }
     console.log('[addDiscoverAlbumToKidLibrary] Adding album to kid library:', {
       kidProfileId: args.kidProfileId,
       appleAlbumId: args.appleAlbumId,
@@ -1478,11 +1551,13 @@ export const removeAlbumByName = internalMutation({
 // Remove album songs for a SPECIFIC KID only (by appleAlbumId)
 export const removeAlbumForKid = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     kidProfileId: v.id("kidProfiles"),
     appleAlbumId: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Find all songs for this kid from this album
     const allSongs = await ctx.db
       .query("approvedSongs")
@@ -1515,11 +1590,13 @@ export const removeAlbumForKid = mutation({
 // Remove album songs for a SPECIFIC KID only (by album name - fallback)
 export const removeAlbumForKidByName = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     kidProfileId: v.id("kidProfiles"),
     albumName: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Find all songs for this kid from this album
     const allSongs = await ctx.db
       .query("approvedSongs")
@@ -1551,6 +1628,7 @@ export const removeAlbumForKidByName = mutation({
 
 export const ensureAlbumRecord = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
     albumName: v.string(),
@@ -1572,6 +1650,7 @@ export const ensureAlbumRecord = mutation({
     }))),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     console.log('[ensureAlbumRecord] Ensuring album record exists:', {
       appleAlbumId: args.appleAlbumId,
       albumName: args.albumName,

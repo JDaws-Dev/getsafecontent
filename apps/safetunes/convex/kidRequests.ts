@@ -1,4 +1,4 @@
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 
 // Get all requests for a specific kid (pending, approved, denied)
@@ -128,7 +128,7 @@ export const getUnviewedCount = query({
 });
 
 // Mark album request as viewed by kid
-export const markAlbumRequestAsViewed = mutation({
+export const markAlbumRequestAsViewed = internalMutation({
   args: { requestId: v.id("albumRequests") },
   handler: async (ctx, args) => {
     await ctx.db.patch(args.requestId, {
@@ -138,7 +138,7 @@ export const markAlbumRequestAsViewed = mutation({
 });
 
 // Mark song request as viewed by kid
-export const markSongRequestAsViewed = mutation({
+export const markSongRequestAsViewed = internalMutation({
   args: { requestId: v.id("songRequests") },
   handler: async (ctx, args) => {
     await ctx.db.patch(args.requestId, {

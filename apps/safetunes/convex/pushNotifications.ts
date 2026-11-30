@@ -1,8 +1,8 @@
 "use node";
 
 import { v } from "convex/values";
-import { action, internalAction } from "./_generated/server";
-import { api, internal } from "./_generated/api";
+import { internalAction } from "./_generated/server";
+import { internal } from "./_generated/api";
 import webpush from "web-push";
 
 // Internal action to send push notification (called from request mutations via scheduler)
@@ -16,7 +16,7 @@ export const sendPushNotificationInternal = internalAction({
   },
   handler: async (ctx, args) => {
     // Get all subscriptions for this user
-    const subscriptions = await ctx.runQuery(api.pushSubscriptions.getSubscriptions, {
+    const subscriptions = await ctx.runQuery(internal.pushSubscriptions.getSubscriptions, {
       userId: args.userId,
     });
 
@@ -60,7 +60,7 @@ export const sendPushNotificationInternal = internalAction({
         await webpush.sendNotification(pushSubscription, payload);
 
         // Update last used timestamp
-        await ctx.runMutation(api.pushSubscriptions.updateLastUsed, {
+        await ctx.runMutation(internal.pushSubscriptions.updateLastUsed, {
           subscriptionId: subscription._id,
         });
 
@@ -93,16 +93,3 @@ export const sendPushNotificationInternal = internalAction({
   },
 });
 
-// Public action for testing push notifications
-export const testPushNotification = action({
-  args: { userId: v.id("users") },
-  handler: async (ctx, args) => {
-    return await ctx.runAction(internal.pushNotifications.sendPushNotificationInternal, {
-      userId: args.userId,
-      title: "Test Notification",
-      body: "Push notifications are working!",
-      url: "/",
-      tag: "test",
-    });
-  },
-});

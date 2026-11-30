@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 
 // Temporary mutation to update subscription end date
-export const updateEndDate = mutation({
+export const updateEndDate = internalMutation({
   args: {
     email: v.string(),
     subscriptionEndsAt: v.number(),

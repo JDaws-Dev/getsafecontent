@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 
 // Get push subscriptions for a user
-export const getSubscriptions = query({
+export const getSubscriptions = internalQuery({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     return await ctx.db
@@ -13,7 +13,7 @@ export const getSubscriptions = query({
 });
 
 // Check if user has any push subscriptions
-export const hasSubscription = query({
+export const hasSubscription = internalQuery({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     const subscription = await ctx.db
@@ -25,7 +25,7 @@ export const hasSubscription = query({
 });
 
 // Save a push subscription
-export const saveSubscription = mutation({
+export const saveSubscription = internalMutation({
   args: {
     userId: v.id("users"),
     endpoint: v.string(),
@@ -94,7 +94,7 @@ export const removeAllSubscriptions = internalMutation({
 });
 
 // Internal mutation to update last used timestamp
-export const updateLastUsed = mutation({
+export const updateLastUsed = internalMutation({
   args: { subscriptionId: v.id("pushSubscriptions") },
   handler: async (ctx, args) => {
     await ctx.db.patch(args.subscriptionId, {

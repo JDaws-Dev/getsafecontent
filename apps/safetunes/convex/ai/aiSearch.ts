@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import { action, query, mutation } from "../_generated/server";
-import { api } from "../_generated/api";
+import { action, internalMutation, internalQuery } from "../_generated/server";
+import { internal } from "../_generated/api";
 
 // Generate cache key from the search query
 function generateSearchHash(query: string): string {
@@ -25,13 +25,13 @@ export const aiMusicSearch = action({
     const queryHash = generateSearchHash(args.query);
 
     // Check cache first
-    const cached = await ctx.runQuery(api.ai.aiSearch.getCachedAISearch, {
+    const cached = await ctx.runQuery(internal.ai.aiSearch.getCachedAISearch, {
       queryHash,
     });
 
     if (cached) {
       console.log("[AI Search] Cache hit! Reusing existing search results");
-      await ctx.runMutation(api.ai.aiSearch.updateAISearchCacheStats, {
+      await ctx.runMutation(internal.ai.aiSearch.updateAISearchCacheStats, {
         cacheId: cached._id,
       });
       return {
@@ -133,7 +133,7 @@ Return ONLY valid JSON (no markdown, no code blocks) in exactly this format:
       console.log(`[AI Search] Got ${songs.length} songs from OpenAI`);
 
       // Save to cache (store songs in suggestions field for backwards compatibility)
-      await ctx.runMutation(api.ai.aiSearch.saveAISearchToCache, {
+      await ctx.runMutation(internal.ai.aiSearch.saveAISearchToCache, {
         queryHash,
         originalQuery: args.query,
         suggestions: songs, // Store songs in suggestions field
@@ -159,7 +159,7 @@ Return ONLY valid JSON (no markdown, no code blocks) in exactly this format:
 });
 
 // Query to get cached AI search
-export const getCachedAISearch = query({
+export const getCachedAISearch = internalQuery({
   args: { queryHash: v.string() },
   handler: async (ctx, args) => {
     return await ctx.db
@@ -170,7 +170,7 @@ export const getCachedAISearch = query({
 });
 
 // Mutation to save AI search to cache
-export const saveAISearchToCache = mutation({
+export const saveAISearchToCache = internalMutation({
   args: {
     queryHash: v.string(),
     originalQuery: v.string(),
@@ -197,7 +197,7 @@ export const saveAISearchToCache = mutation({
 });
 
 // Mutation to update cache stats
-export const updateAISearchCacheStats = mutation({
+export const updateAISearchCacheStats = internalMutation({
   args: { cacheId: v.id("aiSearchCache") },
   handler: async (ctx, args) => {
     const cache = await ctx.db.get(args.cacheId);

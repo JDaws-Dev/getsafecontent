@@ -10,9 +10,10 @@ export default httpAction(async (ctx, request) => {
     const albumName = url.searchParams.get("albumName");
     const hide = url.searchParams.get("hide") === "true";
     const secretKey = url.searchParams.get("key");
-    const ADMIN_SECRET = process.env.ADMIN_SECRET_KEY || "safetunes-admin-2024";
+    const ADMIN_SECRET = process.env.ADMIN_SECRET_KEY;
 
-    if (secretKey !== ADMIN_SECRET) {
+    // No env var = refuse. (There used to be a hardcoded fallback key.)
+    if (!ADMIN_SECRET || !secretKey || secretKey !== ADMIN_SECRET) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 403,
         headers: { "Content-Type": "application/json" },

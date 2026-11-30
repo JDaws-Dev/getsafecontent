@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { mutation, query, internalMutation } from "./_generated/server";
+import { mutation, internalQuery, internalMutation } from "./_generated/server";
+import { resolveTunesIdentity } from "./identity";
 
 // Log a subscription event (internal - called from webhooks)
 export const logEvent = internalMutation({
@@ -41,15 +42,16 @@ export const logAccessDenied = mutation({
     email: v.string(),
     reason: v.string(),
     subscriptionStatus: v.optional(v.string()),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const user = await ctx.db
-      .query("users")
-      .withIndex("email", (q) => q.eq("email", args.email))
-      .first();
+    // Only the signed-in parent can log against their own account — anyone
+    // else's call is dropped (it used to write arbitrary rows for any email).
+    const user = await resolveTunesIdentity(ctx, args.userToken);
+    if (!user || (user.email ?? "").toLowerCase() !== args.email.trim().toLowerCase()) return;
 
     await ctx.db.insert("subscriptionEvents", {
-      userId: user?._id,
+      userId: user._id,
       email: args.email,
       eventType: "access.denied",
       subscriptionStatus: args.subscriptionStatus,
@@ -62,7 +64,7 @@ export const logAccessDenied = mutation({
 });
 
 // Get subscription events for a user
-export const getEventsByEmail = query({
+export const getEventsByEmail = internalQuery({
   args: { email: v.string() },
   handler: async (ctx, args) => {
     return await ctx.db
@@ -74,7 +76,7 @@ export const getEventsByEmail = query({
 });
 
 // Get recent subscription events (admin view)
-export const getRecentEvents = query({
+export const getRecentEvents = internalQuery({
   args: { limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const limit = args.limit || 50;
@@ -87,7 +89,7 @@ export const getRecentEvents = query({
 });
 
 // Get events by type
-export const getEventsByType = query({
+export const getEventsByType = internalQuery({
   args: {
     eventType: v.string(),
     limit: v.optional(v.number())

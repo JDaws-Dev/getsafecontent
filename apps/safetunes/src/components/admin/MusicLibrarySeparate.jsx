@@ -36,6 +36,7 @@ const initMusicKitWithTimeout = async (timeoutMs = 8000) => {
 
 // Album Modal Component - Shows all tracks with checkboxes and preview
 function AlbumModal({ isOpen, onClose, album, userId, selectedKidId, selectedKid, kidProfiles, onReviewSong }) {
+  const { token } = useAuth();
   const [tracks, setTracks] = useState([]);
   const [isLoadingTracks, setIsLoadingTracks] = useState(false);
   const [hideArtwork, setHideArtwork] = useState(false);
@@ -51,7 +52,7 @@ function AlbumModal({ isOpen, onClose, album, userId, selectedKidId, selectedKid
 
   // Get song access by kid
   const songAccessByKid = useQuery(api.songs.getSongAccessByKid,
-    userId ? { userId } : 'skip'
+    userId ? { userToken: token ?? undefined, userId } : 'skip'
   ) || {};
 
   // Helper functions
@@ -287,6 +288,7 @@ function AlbumModal({ isOpen, onClose, album, userId, selectedKidId, selectedKid
     try {
       if (album.appleAlbumId) {
         await toggleAlbumArtworkEverywhere({
+          userToken: token ?? undefined,
           userId,
           appleAlbumId: album.appleAlbumId,
           hideArtwork: newValue,
@@ -309,6 +311,7 @@ function AlbumModal({ isOpen, onClose, album, userId, selectedKidId, selectedKid
       // Kid has access, toggle it off
       try {
         await toggleSongForKid({
+          userToken: token ?? undefined,
           userId,
           kidProfileId: selectedKidId,
           appleSongId: track.appleSongId,
@@ -325,6 +328,7 @@ function AlbumModal({ isOpen, onClose, album, userId, selectedKidId, selectedKid
       // Kid doesn't have access, add it via toggleSongForKid (which creates if needed)
       try {
         await toggleSongForKid({
+          userToken: token ?? undefined,
           userId,
           kidProfileId: selectedKidId,
           appleSongId: track.appleSongId,
@@ -369,6 +373,7 @@ function AlbumModal({ isOpen, onClose, album, userId, selectedKidId, selectedKid
       }));
 
       await bulkAssignSongsToKid({
+        userToken: token ?? undefined,
         userId,
         kidProfileId: selectedKidId,
         songs,
@@ -391,6 +396,7 @@ function AlbumModal({ isOpen, onClose, album, userId, selectedKidId, selectedKid
     try {
       for (const track of tracksToRemove) {
         await toggleSongForKid({
+          userToken: token ?? undefined,
           userId,
           kidProfileId: selectedKidId,
           appleSongId: track.appleSongId,
@@ -736,6 +742,7 @@ function AlbumModal({ isOpen, onClose, album, userId, selectedKidId, selectedKid
 
 // Modal for editing/viewing existing Discover album
 function EditDiscoverAlbumModal({ isOpen, onClose, albumId, userId, onRemove, kidProfiles = [] }) {
+  const { token } = useAuth();
   const [hideArtwork, setHideArtwork] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoadingTracks, setIsLoadingTracks] = useState(false);
@@ -750,7 +757,7 @@ function EditDiscoverAlbumModal({ isOpen, onClose, albumId, userId, onRemove, ki
   // Fetch album data with tracks
   const albumData = useQuery(
     api.albums.getAlbumWithTracks,
-    isOpen && albumId && userId ? { userId, appleAlbumId: albumId } : 'skip'
+    isOpen && albumId && userId ? { userToken: token ?? undefined, userId, appleAlbumId: albumId } : 'skip'
   );
 
   const toggleAlbumArtworkEverywhere = useMutation(api.albums.toggleAlbumArtworkEverywhere);
@@ -780,6 +787,7 @@ function EditDiscoverAlbumModal({ isOpen, onClose, albumId, userId, onRemove, ki
           }));
 
           await storeAlbumTracks({
+            userToken: token ?? undefined,
             userId,
             appleAlbumId: albumId,
             tracks: formattedTracks,
@@ -891,6 +899,7 @@ function EditDiscoverAlbumModal({ isOpen, onClose, albumId, userId, onRemove, ki
   const handleToggleArtwork = async () => {
     try {
       await toggleAlbumArtworkEverywhere({
+        userToken: token ?? undefined,
         userId,
         appleAlbumId: albumId,
         hideArtwork: !hideArtwork,
@@ -909,6 +918,7 @@ function EditDiscoverAlbumModal({ isOpen, onClose, albumId, userId, onRemove, ki
   const confirmRemove = async () => {
     try {
       await setAlbumDiscoverable({
+        userToken: token ?? undefined,
         userId,
         appleAlbumId: albumId,
         discoverable: false,
@@ -1254,20 +1264,20 @@ function MusicLibrarySeparate({ user }) {
   ) || [];
 
   const featuredAlbums = useQuery(api.featured.getFeaturedAlbums,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   const featuredPlaylists = useQuery(api.featuredPlaylists.getFeaturedPlaylistsForUser,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   // Fetch albums with songs (for hierarchical view)
   const albumsWithSongs = useQuery(api.albums.getAlbumsWithApprovedSongsForUser,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   const playlists = useQuery(api.playlists.getPlaylists,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   // Fetch tracks for selected Discover playlist
@@ -1591,6 +1601,7 @@ function MusicLibrarySeparate({ user }) {
       if (album.appleAlbumId) {
         // Use appleAlbumId if available
         await toggleAlbumArtworkEverywhere({
+          userToken: token ?? undefined,
           userId: user._id,
           appleAlbumId: album.appleAlbumId,
           hideArtwork: newValue,
@@ -1598,6 +1609,7 @@ function MusicLibrarySeparate({ user }) {
       } else if (album.albumName) {
         // Fall back to album name
         await toggleAlbumArtworkByName({
+          userToken: token ?? undefined,
           userId: user._id,
           albumName: album.albumName,
           hideArtwork: newValue,
@@ -1628,6 +1640,7 @@ function MusicLibrarySeparate({ user }) {
       // Always try both methods - first by appleAlbumId, then by name
       if (deleteConfirmAlbum.appleAlbumId) {
         await removeAlbumForKid({
+          userToken: token ?? undefined,
           userId: user._id,
           kidProfileId: selectedKidId,
           appleAlbumId: deleteConfirmAlbum.appleAlbumId,
@@ -1637,6 +1650,7 @@ function MusicLibrarySeparate({ user }) {
       // Also try by name to catch any songs that might have different/missing appleAlbumId
       if (deleteConfirmAlbum.albumName) {
         await removeAlbumForKidByName({
+          userToken: token ?? undefined,
           userId: user._id,
           kidProfileId: selectedKidId,
           albumName: deleteConfirmAlbum.albumName,
@@ -1711,6 +1725,7 @@ function MusicLibrarySeparate({ user }) {
 
     try {
       await toggleSongForKid({
+        userToken: token ?? undefined,
         userId: user._id,
         kidProfileId: selectedKidId,
         appleSongId: deleteConfirmSong.appleSongId,
@@ -2432,6 +2447,7 @@ function MusicLibrarySeparate({ user }) {
                           onClick={async () => {
                             try {
                               await removeTrackFromFeaturedPlaylist({
+                                userToken: token ?? undefined,
                                 playlistId: selectedDiscoverPlaylist._id,
                                 appleSongId: track.appleSongId,
                               });
@@ -2519,7 +2535,7 @@ function MusicLibrarySeparate({ user }) {
                 }}
                 onRemovePlaylistFromDiscover={async (playlist) => {
                   try {
-                    await removeFeaturedPlaylist({ playlistId: playlist._id });
+                    await removeFeaturedPlaylist({ userToken: token ?? undefined, playlistId: playlist._id });
                     showSuccess(`Removed "${playlist.playlistName}" from Discover`);
                   } catch (err) {
                     console.error('Failed to remove playlist from Discover:', err);
@@ -2582,7 +2598,7 @@ function MusicLibrarySeparate({ user }) {
                     onClick={() => {
                       const newName = prompt('Enter new playlist name:', selectedPlaylistView.name);
                       if (newName && newName.trim() && newName !== selectedPlaylistView.name) {
-                        updatePlaylist({ playlistId: selectedPlaylistView._id, name: newName.trim() })
+                        updatePlaylist({ userToken: token ?? undefined, playlistId: selectedPlaylistView._id, name: newName.trim() })
                           .then(() => {
                             showSuccess(`Renamed to "${newName.trim()}"`);
                             setSelectedPlaylistView({ ...selectedPlaylistView, name: newName.trim() });
@@ -2600,7 +2616,7 @@ function MusicLibrarySeparate({ user }) {
                   <button
                     onClick={() => {
                       if (confirm(`Delete "${selectedPlaylistView.name}"? This cannot be undone.`)) {
-                        deletePlaylist({ playlistId: selectedPlaylistView._id })
+                        deletePlaylist({ userToken: token ?? undefined, playlistId: selectedPlaylistView._id })
                           .then(() => {
                             showSuccess(`Deleted "${selectedPlaylistView.name}"`);
                             setSelectedPlaylistView(null);
@@ -2649,6 +2665,7 @@ function MusicLibrarySeparate({ user }) {
                         onClick={() => {
                           if (confirm(`Remove "${song.songName}" from this playlist?`)) {
                             removeSongFromPlaylist({
+                              userToken: token ?? undefined,
                               playlistId: selectedPlaylistView._id,
                               appleSongId: song.appleSongId
                             })
@@ -2744,7 +2761,7 @@ function MusicLibrarySeparate({ user }) {
                                     e.stopPropagation();
                                     const newName = prompt('Enter new playlist name:', playlist.name);
                                     if (newName && newName.trim() && newName !== playlist.name) {
-                                      updatePlaylist({ playlistId: playlist._id, name: newName.trim() })
+                                      updatePlaylist({ userToken: token ?? undefined, playlistId: playlist._id, name: newName.trim() })
                                         .then(() => showSuccess(`Renamed to "${newName.trim()}"`))
                                         .catch(err => console.error('Failed to rename:', err));
                                     }
@@ -2760,7 +2777,7 @@ function MusicLibrarySeparate({ user }) {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     if (confirm(`Delete "${playlist.name}"?`)) {
-                                      deletePlaylist({ playlistId: playlist._id })
+                                      deletePlaylist({ userToken: token ?? undefined, playlistId: playlist._id })
                                         .then(() => showSuccess(`Deleted "${playlist.name}"`))
                                         .catch(err => console.error('Failed to delete:', err));
                                     }
@@ -2941,6 +2958,7 @@ function MusicLibrarySeparate({ user }) {
                         album: discoverRemoveConfirm.album,
                       });
                       const result = await removeAlbumFromDiscoverForKid({
+                        userToken: token ?? undefined,
                         userId: user._id,
                         appleAlbumId: discoverRemoveConfirm.album.appleAlbumId,
                         kidProfileId: selectedKidId,
@@ -2992,7 +3010,7 @@ function MusicLibrarySeparate({ user }) {
                 <button
                   onClick={async () => {
                     try {
-                      await removeFeaturedPlaylist({ playlistId: playlistRemoveConfirm._id });
+                      await removeFeaturedPlaylist({ userToken: token ?? undefined, playlistId: playlistRemoveConfirm._id });
                       showSuccess(`Removed "${playlistRemoveConfirm.playlistName}" from Discover`);
                       setSelectedDiscoverPlaylist(null);
                     } catch (err) {

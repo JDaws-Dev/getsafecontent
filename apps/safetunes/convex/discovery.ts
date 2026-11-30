@@ -1,8 +1,9 @@
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { query, internalQuery, internalMutation } from "./_generated/server";
+import { requireOwner } from "./identity";
 
 // Check if an album should be auto-approved based on pre-approved content
-export const checkAutoApproval = query({
+export const checkAutoApproval = internalQuery({
   args: {
     kidProfileId: v.id("kidProfiles"),
     appleAlbumId: v.string(),
@@ -90,7 +91,7 @@ export const checkAutoApproval = query({
 });
 
 // Auto-approve and add an album to the library
-export const autoApproveAlbum = mutation({
+export const autoApproveAlbum = internalMutation({
   args: {
     kidProfileId: v.id("kidProfiles"),
     appleAlbumId: v.string(),
@@ -164,8 +165,9 @@ export const autoApproveAlbum = mutation({
 
 // Get discovery history for a user
 export const getDiscoveryHistory = query({
-  args: { userId: v.id("users") },
+  args: { userToken: v.optional(v.string()), userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     const history = await ctx.db
       .query("discoveryHistory")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -195,7 +197,7 @@ export const getDiscoveryHistory = query({
 });
 
 // Get discovery history for a specific kid
-export const getDiscoveryForKid = query({
+export const getDiscoveryForKid = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     const history = await ctx.db
@@ -209,7 +211,7 @@ export const getDiscoveryForKid = query({
 });
 
 // Mark discovery history as viewed by parent
-export const markDiscoveryViewed = mutation({
+export const markDiscoveryViewed = internalMutation({
   args: {
     discoveryIds: v.array(v.id("discoveryHistory")),
   },
@@ -223,7 +225,7 @@ export const markDiscoveryViewed = mutation({
 });
 
 // Get pre-approved content available for discovery (for kid's discovery page)
-export const getAvailableForDiscovery = query({
+export const getAvailableForDiscovery = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     // Get the kid profile to find userId

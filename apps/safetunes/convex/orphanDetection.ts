@@ -1,5 +1,5 @@
-import { internalMutation, query } from "./_generated/server";
-import { internal, api } from "./_generated/api";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 
 /**
@@ -26,7 +26,7 @@ export interface OrphanedRecord {
 /**
  * Find all orphaned records in the database
  */
-export const findOrphanedRecords = query({
+export const findOrphanedRecords = internalQuery({
   args: {},
   handler: async (ctx): Promise<{
     totalOrphans: number;
@@ -183,7 +183,7 @@ export const checkAndAlertOrphans = internalMutation({
   args: {},
   handler: async (ctx) => {
     // Use findOrphanedRecords so this can't drift from the admin view again
-    const orphanData = await ctx.runQuery(api.orphanDetection.findOrphanedRecords, {});
+    const orphanData = await ctx.runQuery(internal.orphanDetection.findOrphanedRecords, {});
     const { totalOrphans, orphanedRecords, summary } = orphanData;
 
     // Pull the most recent prior check

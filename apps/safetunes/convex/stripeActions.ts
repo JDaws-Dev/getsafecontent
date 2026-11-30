@@ -1,8 +1,10 @@
 "use node";
 
-import { action } from "./_generated/server";
+import { action, internalAction } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import Stripe from "stripe";
+import { verifyMarketingToken } from "./safeAuth";
 
 // Where Stripe sends parents back to. getsafetunes.com is gone for good, so a
 // SITE_URL still pointing there (or unset) falls back to the hub mount.
@@ -13,7 +15,7 @@ function siteUrl(): string {
 }
 
 // Create Stripe Checkout Session - MONTHLY ONLY
-export const createCheckoutSession = action({
+export const createCheckoutSession = internalAction({
   args: {
     email: v.string(),
     priceId: v.string(),
@@ -133,7 +135,7 @@ export const createCheckoutSession = action({
 });
 
 // Create customer portal session for subscription management
-export const createPortalSession = action({
+export const createPortalSession = internalAction({
   args: {
     stripeCustomerId: v.string(),
   },
@@ -162,8 +164,18 @@ export const getInvoiceHistory = action({
   args: {
     stripeCustomerId: v.string(),
     limit: v.optional(v.number()),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Only the signed-in parent, and only for THEIR Stripe customer — before
+    // this any customer id returned that family's invoices.
+    const verified = await verifyMarketingToken(args.userToken, process.env.MARKETING_JWT_SECRET);
+    if (!verified) throw new Error("Please sign in again.");
+    const me = await ctx.runQuery(internal.users.getUserByEmailInternal, { email: verified.email });
+    if (!me || !me.stripeCustomerId || me.stripeCustomerId !== args.stripeCustomerId) {
+      throw new Error("You don't have access to that.");
+    }
+
     // Initialize Stripe inside the handler to access environment variables
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
       apiVersion: "2024-11-20.acacia",
@@ -172,7 +184,7 @@ export const getInvoiceHistory = action({
     try {
       const invoices = await stripe.invoices.list({
         customer: args.stripeCustomerId,
-        limit: args.limit || 12, // Default to last 12 invoices (1 year of monthly billing)
+        limit: Math.min(Math.max(args.limit || 12, 1), 100), // Default to last 12 invoices (1 year of monthly billing)
       });
 
       // Map to a simpler format for frontend consumption

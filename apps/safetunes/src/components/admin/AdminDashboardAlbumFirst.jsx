@@ -23,7 +23,7 @@ function AdminDashboardAlbumFirst({ user }) {
   ) || [];
 
   const featuredAlbums = useQuery(api.featured.getFeaturedAlbums,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   // For requests badge count

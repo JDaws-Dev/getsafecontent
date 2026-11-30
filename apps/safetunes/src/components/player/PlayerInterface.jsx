@@ -38,6 +38,7 @@ function PlayerInterface() {
 
   const handleLogout = () => {
     localStorage.removeItem('safetunes_kid_profile');
+    localStorage.removeItem('safetunes_kid_session');
     navigate('/child-login');
   };
 

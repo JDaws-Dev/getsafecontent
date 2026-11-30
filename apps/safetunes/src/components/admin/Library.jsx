@@ -28,9 +28,9 @@ function Library() {
 
   // Fetch data
   const albums = useQuery(api.albums.getApprovedAlbums, user ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];
-  const songs = useQuery(api.songs.getApprovedSongs, user ? { userId: user._id } : 'skip') || [];
-  const playlists = useQuery(api.playlists.getPlaylists, user ? { userId: user._id } : 'skip') || [];
-  const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userId: user._id } : 'skip') || [];
+  const songs = useQuery(api.songs.getApprovedSongs, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
+  const playlists = useQuery(api.playlists.getPlaylists, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
+  const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
 
   // Mutations
   const removeAlbum = useMutation(api.albums.removeApprovedAlbum);
@@ -96,6 +96,7 @@ function Library() {
           .replace('{h}', '300');
 
         await refreshAlbumArtwork({
+          userToken: token ?? undefined,
           userId: user._id,
           appleAlbumId: album.appleAlbumId,
           artworkUrl: artworkUrl,
@@ -132,6 +133,7 @@ function Library() {
       // Create a playlist for each selected kid
       for (const kidId of selectedKidsForPlaylist) {
         await createPlaylist({
+          userToken: token ?? undefined,
           kidProfileId: kidId,
           userId: user._id,
           name: newPlaylistName.trim(),
@@ -179,6 +181,7 @@ function Library() {
         // Add single song to selected playlists
         for (const playlistId of selectedPlaylistsForAdd) {
           await addSongsToPlaylist({
+            userToken: token ?? undefined,
             playlistId,
             songs: [{
               appleSongId: item.appleSongId,
@@ -210,6 +213,7 @@ function Library() {
           // Add all tracks to selected playlists
           for (const playlistId of selectedPlaylistsForAdd) {
             await addSongsToPlaylist({
+              userToken: token ?? undefined,
               playlistId,
               songs,
               approveForKid: true, // Also approve for kid's library
@@ -736,6 +740,7 @@ function Library() {
 
                                 // Approve the song first with hideArtwork set to true
                                 await approveSong({
+                                  userToken: token ?? undefined,
                                   userId: user._id,
                                   kidProfileId: kid._id,
                                   appleSongId: song.appleSongId,
@@ -750,6 +755,7 @@ function Library() {
                                 // Now toggle the song artwork which will cascade to the entire album
                                 // This ensures all songs in the album get the hideArtwork setting
                                 await toggleSongArtwork({
+                                  userToken: token ?? undefined,
                                   userId: user._id,
                                   appleSongId: song.appleSongId,
                                   hideArtwork: true,
@@ -757,6 +763,7 @@ function Library() {
                               } else {
                                 // Toggle existing song artwork (cascades to entire album)
                                 await toggleSongArtwork({
+                                  userToken: token ?? undefined,
                                   userId: user._id,
                                   appleSongId: song.appleSongId,
                                   hideArtwork: !isArtworkHidden,
@@ -782,6 +789,7 @@ function Library() {
                           <button
                             onClick={async () => {
                               await removeSongFromPlaylist({
+                                userToken: token ?? undefined,
                                 playlistId: selectedPlaylistForView._id,
                                 appleSongId: song.appleSongId,
                               });
@@ -906,6 +914,7 @@ function Library() {
                     {/* Toggle Artwork Button */}
                     <button
                       onClick={() => toggleAlbumArtwork({
+                        userToken: token ?? undefined,
                         userId: user._id,
                         appleAlbumId: album.appleAlbumId,
                         hideArtwork: !album.hideArtwork,
@@ -927,7 +936,7 @@ function Library() {
 
                     {/* Remove Button */}
                     <button
-                      onClick={() => removeAlbum({ albumId: album.id })}
+                      onClick={() => removeAlbum({ userToken: token ?? undefined, albumId: album.id })}
                       className="p-2 text-red-600 hover:bg-red-50 rounded-full transition"
                       title="Remove album"
                     >
@@ -1003,6 +1012,7 @@ function Library() {
                     {/* Toggle Artwork Button */}
                     <button
                       onClick={() => toggleSongArtwork({
+                        userToken: token ?? undefined,
                         userId: user._id,
                         appleSongId: song.appleSongId,
                         hideArtwork: !song.hideArtwork,
@@ -1024,7 +1034,7 @@ function Library() {
 
                     {/* Remove Button */}
                     <button
-                      onClick={() => removeSong({ songId: song._id })}
+                      onClick={() => removeSong({ userToken: token ?? undefined, songId: song._id })}
                       className="p-2 text-red-600 hover:bg-red-50 rounded-full transition"
                       title="Remove song"
                     >
@@ -1098,7 +1108,7 @@ function Library() {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            removePlaylist({ playlistId: playlist._id });
+                            removePlaylist({ userToken: token ?? undefined, playlistId: playlist._id });
                           }}
                           className="p-2 text-red-600 hover:bg-red-50 rounded-full transition"
                           title="Delete playlist"

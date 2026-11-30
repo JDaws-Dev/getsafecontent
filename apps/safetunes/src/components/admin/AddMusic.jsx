@@ -272,6 +272,7 @@ function ActionSheet({ isOpen, onClose, item, onAdd, onAddToDiscover, onAIReview
 // Simplified Add Modal with Progressive Disclosure
 // Default: Quick add to kids' library. Destination toggle at top for visibility.
 function UnifiedAddModal({ isOpen, onClose, album, user, kidProfiles, onSuccess, onOpenAIReview, initialDestination = 'library' }) {
+  const { token } = useAuth();
   const [destination, setDestination] = useState(initialDestination); // 'library' or 'discover'
   const [selectedKids, setSelectedKids] = useState([]);
   const [selectedTracks, setSelectedTracks] = useState([]);
@@ -362,6 +363,7 @@ function UnifiedAddModal({ isOpen, onClose, album, user, kidProfiles, onSuccess,
       if (destination === 'discover') {
         // Add to Discover Pool for selected kids
         await addToDiscover({
+          userToken: token ?? undefined,
           userId: user._id,
           appleAlbumId: album.id,
           albumName: album.attributes?.name || 'Unknown Album',
@@ -387,6 +389,7 @@ function UnifiedAddModal({ isOpen, onClose, album, user, kidProfiles, onSuccess,
 
         // Create the album record
         await approveAlbum({
+          userToken: token ?? undefined,
           userId: user._id,
           appleAlbumId: album.id,
           albumName: album.attributes?.name || 'Unknown Album',
@@ -402,6 +405,7 @@ function UnifiedAddModal({ isOpen, onClose, album, user, kidProfiles, onSuccess,
         for (const kidId of selectedKids) {
           for (const track of tracksToAdd) {
             await approveSong({
+              userToken: token ?? undefined,
               userId: user._id,
               kidProfileId: kidId,
               appleSongId: track.id || track.attributes?.playParams?.id,
@@ -1195,6 +1199,7 @@ export default function AddMusic({ user }) {
 
         // Create album record
         await approveAlbumMutation({
+          userToken: token ?? undefined,
           userId: user._id,
           appleAlbumId: item.id,
           albumName: item.attributes?.name || 'Unknown Album',
@@ -1209,6 +1214,7 @@ export default function AddMusic({ user }) {
         for (const kid of kidProfiles) {
           for (const track of (tracks || [])) {
             await approveSongMutation({
+              userToken: token ?? undefined,
               userId: user._id,
               kidProfileId: kid._id,
               appleSongId: track.id || track.attributes?.playParams?.id,
@@ -1228,6 +1234,7 @@ export default function AddMusic({ user }) {
         // Add single song to all kids
         for (const kid of kidProfiles) {
           await approveSongMutation({
+            userToken: token ?? undefined,
             userId: user._id,
             kidProfileId: kid._id,
             appleSongId: item.id,
@@ -1349,6 +1356,7 @@ export default function AddMusic({ user }) {
       if (destination === 'discover') {
         // Add album to Discover
         await addAlbumToDiscoverMutation({
+          userToken: token ?? undefined,
           userId: user._id,
           appleAlbumId: album.id,
           albumName: album.name,
@@ -1364,6 +1372,7 @@ export default function AddMusic({ user }) {
         // Add to Library
         // Create album record first
         await approveAlbumMutation({
+          userToken: token ?? undefined,
           userId: user._id,
           appleAlbumId: album.id,
           albumName: album.name,
@@ -1377,6 +1386,7 @@ export default function AddMusic({ user }) {
         for (const kidId of kidIds) {
           for (const track of tracks) {
             await approveSongMutation({
+              userToken: token ?? undefined,
               userId: user._id,
               kidProfileId: kidId,
               appleSongId: track.id,
@@ -1446,6 +1456,7 @@ export default function AddMusic({ user }) {
 
           // Create album record
           await approveAlbumForArtist({
+            userToken: token ?? undefined,
             userId: user._id,
             appleAlbumId: album.id,
             albumName: album.attributes?.name || 'Unknown Album',
@@ -1463,6 +1474,7 @@ export default function AddMusic({ user }) {
           for (const kid of kidProfiles) {
             for (const track of (tracks || [])) {
               await approveSongForArtist({
+                userToken: token ?? undefined,
                 userId: user._id,
                 kidProfileId: kid._id,
                 appleSongId: track.id || track.attributes?.playParams?.id,
@@ -2040,6 +2052,7 @@ export default function AddMusic({ user }) {
                       const artworkUrl = selectedSong.attributes?.artwork?.url;
                       for (const kidId of songSelectedKids) {
                         await approveSong({
+                          userToken: token ?? undefined,
                           userId: user._id,
                           kidProfileId: kidId,
                           appleSongId: selectedSong.id,

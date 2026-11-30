@@ -66,7 +66,7 @@ function AlbumSearch({
     user ? { userId: user._id, userToken: token ?? undefined } : 'skip'
   );
   const approvedSongs = useQuery(api.songs.getApprovedSongs,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   );
   const deniedAlbumRequests = useQuery(api.albumRequests.getDeniedRequests,
     user ? { userId: user._id, userToken: token ?? undefined } : 'skip'
@@ -75,7 +75,7 @@ function AlbumSearch({
     user ? { userId: user._id, userToken: token ?? undefined } : 'skip'
   );
   const kidProfiles = useQuery(api.kidProfiles.getKidProfiles,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   );
   const approveAlbum = useMutation(api.albums.approveAlbum);
   const removeAlbum = useMutation(api.albums.removeApprovedAlbum);
@@ -434,6 +434,7 @@ function AlbumSearch({
       // Approve for each selected kid
       for (const kidId of selectedKidIds) {
         await approveSong({
+          userToken: token ?? undefined,
           userId: user._id,
           kidProfileId: kidId,
           appleSongId: song.id,
@@ -501,6 +502,7 @@ function AlbumSearch({
       // Approve for each selected kid
       for (const kidId of selectedKidIds) {
         await approveSong({
+          userToken: token ?? undefined,
           userId: user._id,
           kidProfileId: kidId,
           appleSongId: track.id,
@@ -611,6 +613,7 @@ function AlbumSearch({
       // Approve for each selected kid
       for (const kidId of selectedKidIds) {
         const approvalData = {
+          userToken: token ?? undefined,
           userId: user._id,
           kidProfileId: kidId,
           appleAlbumId: album.id,
@@ -677,6 +680,7 @@ function AlbumSearch({
 
       // First approve the album for the user (without kid profile)
       const approvalData = {
+        userToken: token ?? undefined,
         userId: user._id,
         kidProfileId: undefined, // No specific kid - available to all
         appleAlbumId: album.id,
@@ -695,6 +699,7 @@ function AlbumSearch({
 
       // Then mark it as featured
       await toggleAlbumFeatured({
+        userToken: token ?? undefined,
         albumId: result,
         featured: true,
       });

@@ -30,9 +30,9 @@ function LibraryCollapsible() {
 
   // Fetch data
   const albums = useQuery(api.albums.getApprovedAlbums, user ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];
-  const songs = useQuery(api.songs.getApprovedSongs, user ? { userId: user._id } : 'skip') || [];
-  const playlists = useQuery(api.playlists.getPlaylists, user ? { userId: user._id } : 'skip') || [];
-  const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userId: user._id } : 'skip') || [];
+  const songs = useQuery(api.songs.getApprovedSongs, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
+  const playlists = useQuery(api.playlists.getPlaylists, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
+  const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
 
   // Mutations
   const removeAlbum = useMutation(api.albums.removeApprovedAlbum);
@@ -152,6 +152,7 @@ function LibraryCollapsible() {
     try {
       for (const kidId of selectedKidsForPlaylist) {
         await createPlaylist({
+          userToken: token ?? undefined,
           kidProfileId: kidId,
           userId: user._id,
           name: newPlaylistName.trim(),
@@ -461,7 +462,7 @@ function LibraryCollapsible() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              removePlaylist({ playlistId: playlist._id });
+                              removePlaylist({ userToken: token ?? undefined, playlistId: playlist._id });
                             }}
                             className="p-2 text-red-600 hover:bg-red-50 rounded-full transition"
                             title="Delete playlist"
@@ -642,6 +643,7 @@ function LibraryCollapsible() {
                                             onClick={(e) => {
                                               e.stopPropagation();
                                               toggleSongArtwork({
+                                                userToken: token ?? undefined,
                                                 userId: user._id,
                                                 appleSongId: song.appleSongId,
                                                 hideArtwork: !song.hideArtwork,
@@ -665,7 +667,7 @@ function LibraryCollapsible() {
                                           <button
                                             onClick={(e) => {
                                               e.stopPropagation();
-                                              removeSong({ songId: song._id });
+                                              removeSong({ userToken: token ?? undefined, songId: song._id });
                                             }}
                                             className="p-1.5 text-red-600 hover:bg-red-50 rounded-full transition"
                                             title="Remove song"
@@ -688,6 +690,7 @@ function LibraryCollapsible() {
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       toggleAlbumArtwork({
+                                        userToken: token ?? undefined,
                                         userId: user._id,
                                         appleAlbumId: album.appleAlbumId,
                                         hideArtwork: !album.hideArtwork,
@@ -702,7 +705,7 @@ function LibraryCollapsible() {
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      removeAlbum({ albumId: album.id });
+                                      removeAlbum({ userToken: token ?? undefined, albumId: album.id });
                                     }}
                                     className="px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 rounded transition"
                                     title="Remove album"
@@ -839,7 +842,7 @@ function LibraryCollapsible() {
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  removeSong({ songId: song._id });
+                                  removeSong({ userToken: token ?? undefined, songId: song._id });
                                 }}
                                 className="p-1.5 text-red-600 hover:bg-red-50 rounded-full transition flex-shrink-0"
                                 title="Remove song"
@@ -867,6 +870,7 @@ function LibraryCollapsible() {
                             onClick={(e) => {
                               e.stopPropagation();
                               toggleAlbumArtwork({
+                                userToken: token ?? undefined,
                                 userId: user._id,
                                 appleAlbumId: album.appleAlbumId,
                                 hideArtwork: !album.hideArtwork,
@@ -880,7 +884,7 @@ function LibraryCollapsible() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              removeAlbum({ albumId: album.id });
+                              removeAlbum({ userToken: token ?? undefined, albumId: album.id });
                             }}
                             className="px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 rounded transition"
                             title="Remove album"
@@ -966,6 +970,7 @@ function LibraryCollapsible() {
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => toggleSongArtwork({
+                          userToken: token ?? undefined,
                           userId: user._id,
                           appleSongId: song.appleSongId,
                           hideArtwork: !song.hideArtwork,
@@ -986,7 +991,7 @@ function LibraryCollapsible() {
                       </button>
 
                       <button
-                        onClick={() => removeSong({ songId: song._id })}
+                        onClick={() => removeSong({ userToken: token ?? undefined, songId: song._id })}
                         className="p-2 text-red-600 hover:bg-red-50 rounded-full transition"
                         title="Remove song"
                       >

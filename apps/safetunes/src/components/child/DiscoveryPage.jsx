@@ -876,6 +876,7 @@ function DiscoveryPage({ kidProfile, onPlaySong, onPlayAlbum, currentSong = null
 
             await storeAlbumTracks({
               userId: kidProfile.userId,
+              kidProfileId: kidProfile._id,
               appleAlbumId: album.appleAlbumId,
               tracks: formattedTracks,
             });
@@ -999,6 +1000,7 @@ function DiscoveryPage({ kidProfile, onPlaySong, onPlayAlbum, currentSong = null
       // 3. Add all songs to the new playlist
       await addSongsToPlaylist({
         playlistId,
+        kidProfileId: kidProfile._id,
         songs,
       });
 

@@ -21,8 +21,9 @@ import { useExpoPushToken } from '../../hooks/useExpoPushToken';
 
 // Compact Kid Card Component - New streamlined design
 function CompactKidCard({ kid, getColorClass, onViewDetails }) {
+  const { token } = useAuth();
   const recentActivity = useQuery(api.recentlyPlayed.getRecentlyPlayed, kid ? { kidProfileId: kid._id } : 'skip');
-  const listeningStats = useQuery(api.recentlyPlayed.getListeningStats, kid ? { kidProfileId: kid._id } : 'skip');
+  const listeningStats = useQuery(api.recentlyPlayed.getListeningStats, kid ? { userToken: token ?? undefined, kidProfileId: kid._id } : 'skip');
   const timeLimitStatus = useQuery(api.timeControls.canPlay, kid ? { kidProfileId: kid._id } : 'skip');
 
   const lastSong = recentActivity?.find(item => item.itemType === 'song');
@@ -115,10 +116,11 @@ function CompactKidCard({ kid, getColorClass, onViewDetails }) {
 
 // Kid Activity Card Component (Full Detail Modal)
 function KidActivityCard({ kid, kidAlbums, kidTracks, getAvatarIcon, getColorClass }) {
+  const { token } = useAuth();
   const [showFullActivity, setShowFullActivity] = useState(false);
   const [activeStatsTab, setActiveStatsTab] = useState('recent'); // 'recent', 'top', 'artists'
   const recentActivity = useQuery(api.recentlyPlayed.getRecentlyPlayed, kid ? { kidProfileId: kid._id } : 'skip');
-  const listeningStats = useQuery(api.recentlyPlayed.getListeningStats, kid ? { kidProfileId: kid._id } : 'skip');
+  const listeningStats = useQuery(api.recentlyPlayed.getListeningStats, kid ? { userToken: token ?? undefined, kidProfileId: kid._id } : 'skip');
   const timeLimitStatus = useQuery(api.timeControls.canPlay, kid ? { kidProfileId: kid._id } : 'skip');
   const recentSongs = recentActivity ? recentActivity.filter(item => item.itemType === 'song').slice(0, 3) : [];
   const allRecentSongs = recentActivity ? recentActivity.filter(item => item.itemType === 'song') : [];
@@ -501,7 +503,7 @@ function AdminDashboard({ user, onLogout }) {
   const [hideTip, setHideTip] = useState(() => localStorage.getItem('safetunes_hide_tip') === 'true');
 
   // Register for push notifications (mobile app)
-  useExpoPushToken({ userId: user?._id });
+  useExpoPushToken({ userId: user?._id, userToken: token });
 
   // Kids' devices borrow this parent's Apple Music sign-in.
   useShareAppleMusicWithKids(token);
@@ -554,6 +556,7 @@ function AdminDashboard({ user, onLogout }) {
   const toggleArtwork = async (album) => {
     try {
       await toggleArtworkMutation({
+        userToken: token ?? undefined,
         userId: user._id,
         appleAlbumId: album.appleAlbumId,
         hideArtwork: !album.hideArtwork,
@@ -579,17 +582,17 @@ function AdminDashboard({ user, onLogout }) {
 
   // Fetch featured albums (Discover pool)
   const featuredAlbums = useQuery(api.featured.getFeaturedAlbums,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   // Fetch featured songs (Discover pool)
   const featuredSongs = useQuery(api.featured.getFeaturedSongs,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   // Fetch full user data for family code
   const fullUser = useQuery(api.users.getUser,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   );
 
   // Remember the family's timezone once: allowed hours and the daily-minutes
@@ -599,7 +602,7 @@ function AdminDashboard({ user, onLogout }) {
   useEffect(() => {
     if (fullUser?._id && !fullUser?.timezone) {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      if (tz) setTimezone({ userId: fullUser._id, timezone: tz }).catch(() => {});
+      if (tz) setTimezone({ userToken: token ?? undefined, userId: fullUser._id, timezone: tz }).catch(() => {});
     }
   }, [fullUser?._id, fullUser?.timezone, setTimezone]);
 
@@ -620,7 +623,7 @@ function AdminDashboard({ user, onLogout }) {
     user ? { userId: user._id, userToken: token ?? undefined } : 'skip'
   ) || [];
   const unreadBlockedSearchesCount = useQuery(api.blockedSearches.getUnreadBlockedSearchesCount,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || 0;
 
   // Calculate stats from real Convex data
@@ -1191,6 +1194,7 @@ function AdminDashboard({ user, onLogout }) {
                   }
 
                   await removeAlbumForKids({
+                    userToken: token ?? undefined,
                     userId: user._id,
                     appleAlbumId: albumToDelete.appleAlbumId,
                     kidProfileIds: selectedKidsForDeletion,

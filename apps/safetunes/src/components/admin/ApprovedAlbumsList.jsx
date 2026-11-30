@@ -19,7 +19,7 @@ function ApprovedAlbumsList() {
 
   const onRemove = async (albumId) => {
     try {
-      await removeAlbumMutation({ albumId });
+      await removeAlbumMutation({ userToken: token ?? undefined, albumId });
     } catch (error) {
       console.error('Failed to remove album:', error);
     }
@@ -28,6 +28,7 @@ function ApprovedAlbumsList() {
   const toggleArtwork = async (album) => {
     try {
       await toggleArtworkMutation({
+        userToken: token ?? undefined,
         userId: user._id,
         appleAlbumId: album.appleAlbumId,
         hideArtwork: !album.hideArtwork,

@@ -80,20 +80,20 @@ function UnifiedMusicManagement({ user }) {
   // ============================================
   // DATA QUERIES
   // ============================================
-  const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userId: user._id } : 'skip') || [];
+  const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
 
   // Library data
   const libraryAlbums = useQuery(api.albums.getApprovedAlbums, user && context === 'library' ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];
-  const librarySongs = useQuery(api.songs.getApprovedSongs, user && context === 'library' ? { userId: user._id } : 'skip') || [];
-  const playlists = useQuery(api.playlists.getPlaylists, user && context === 'library' ? { userId: user._id } : 'skip') || [];
+  const librarySongs = useQuery(api.songs.getApprovedSongs, user && context === 'library' ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
+  const playlists = useQuery(api.playlists.getPlaylists, user && context === 'library' ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
 
   // Discover data
-  const featuredAlbums = useQuery(api.featured.getFeaturedAlbums, user && context === 'discover' ? { userId: user._id } : 'skip') || [];
-  const featuredSongs = useQuery(api.featured.getFeaturedSongs, user && context === 'discover' ? { userId: user._id } : 'skip') || [];
+  const featuredAlbums = useQuery(api.featured.getFeaturedAlbums, user && context === 'discover' ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
+  const featuredSongs = useQuery(api.featured.getFeaturedSongs, user && context === 'discover' ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
 
   // All approved data for search checks
   const allApprovedAlbums = useQuery(api.albums.getApprovedAlbums, user ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];
-  const allApprovedSongs = useQuery(api.songs.getApprovedSongs, user ? { userId: user._id } : 'skip') || [];
+  const allApprovedSongs = useQuery(api.songs.getApprovedSongs, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
 
   // Denied requests
   const deniedAlbumRequests = useQuery(api.albumRequests.getDeniedRequests, user ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];
@@ -316,6 +316,7 @@ function UnifiedMusicManagement({ user }) {
 
         // Approve without kid profile
         const result = await approveAlbum({
+          userToken: token ?? undefined,
           userId: user._id,
           kidProfileId: undefined,
           appleAlbumId: album.id,
@@ -331,7 +332,7 @@ function UnifiedMusicManagement({ user }) {
         });
 
         // Mark as featured
-        await toggleAlbumFeatured({ albumId: result, featured: true });
+        await toggleAlbumFeatured({ userToken: token ?? undefined, albumId: result, featured: true });
         showToast(`Added "${album.name}" to Discover!`, 'success');
 
         // Clear search results to show the update
@@ -383,6 +384,7 @@ function UnifiedMusicManagement({ user }) {
       // Approve for each selected kid
       for (const kidId of selectedKidIds) {
         await approveAlbum({
+          userToken: token ?? undefined,
           userId: user._id,
           kidProfileId: kidId,
           appleAlbumId: album.id,
@@ -556,12 +558,14 @@ function UnifiedMusicManagement({ user }) {
       if (album.appleAlbumId) {
         // Full album - remove via appleAlbumId
         result = await removeAlbumEverywhere({
+          userToken: token ?? undefined,
           userId: user._id,
           appleAlbumId: album.appleAlbumId,
         });
       } else {
         // Partial album (no appleAlbumId) - remove by name
         result = await removePartialAlbumByName({
+          userToken: token ?? undefined,
           userId: user._id,
           albumName: album.name,
           artistName: album.artist,
@@ -586,6 +590,7 @@ function UnifiedMusicManagement({ user }) {
 
     try {
       const result = await toggleAlbumArtworkEverywhere({
+        userToken: token ?? undefined,
         userId: user._id,
         appleAlbumId: album.appleAlbumId,
         hideArtwork: newState,

@@ -8,12 +8,12 @@ import { SplashScreen } from '../components/SplashScreen';
 export default function AppLandingPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user: centralUser, isAuthenticated, isLoading: sessionLoading } = useAuth();
+  const { user: centralUser, isAuthenticated, isLoading: sessionLoading, token } = useAuth();
 
   // Get local SafeTunes user data by email
   const localUser = useQuery(
     api.userSync.getSafeTunesUserByEmail,
-    centralUser?.email ? { email: centralUser.email } : "skip"
+    centralUser?.email ? { email: centralUser.email, userToken: token ?? undefined } : "skip"
   );
 
   const currentUser = localUser ? {

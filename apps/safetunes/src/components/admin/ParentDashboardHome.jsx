@@ -124,12 +124,13 @@ function AlertBanner({ count, onDismiss, onNavigate }) {
 
 // Kid Card - Smart Accordion with Safety-First Design
 function KidCard({ kid, onPauseToggle, onManageProfile, embedded = false }) {
+  const { token } = useAuth();
   const [isExpanded, setIsExpanded] = useState(false);
   const isMusicEnabled = !kid.isPaused;
 
   // Real data queries
   const recentActivity = useQuery(api.recentlyPlayed.getRecentlyPlayed, kid ? { kidProfileId: kid._id } : 'skip');
-  const listeningStats = useQuery(api.recentlyPlayed.getListeningStats, kid ? { kidProfileId: kid._id } : 'skip');
+  const listeningStats = useQuery(api.recentlyPlayed.getListeningStats, kid ? { userToken: token ?? undefined, kidProfileId: kid._id } : 'skip');
 
   // Compute values from real data or use mock/defaults
   const lastSong = recentActivity?.find(item => item.itemType === 'song');
@@ -529,7 +530,7 @@ export default function ParentDashboardHome({ user, onNavigateToTab }) {
   ) || [];
 
   const fullUser = useQuery(api.users.getUser,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   );
 
   const pendingRequests = useQuery(api.albumRequests.getPendingRequests,
@@ -541,11 +542,11 @@ export default function ParentDashboardHome({ user, onNavigateToTab }) {
   ) || [];
 
   const unreadBlockedSearchesCount = useQuery(api.blockedSearches.getUnreadBlockedSearchesCount,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || 0;
 
   const blockedSearches = useQuery(api.blockedSearches.getBlockedSearches,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   // Calculate totals

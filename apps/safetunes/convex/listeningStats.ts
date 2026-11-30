@@ -1,10 +1,12 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
+import { requireOwner, requireProfileOwner } from "./identity";
 
 // Get comprehensive listening stats for all kids (for parent dashboard)
 export const getAllKidsStats = query({
-  args: { userId: v.id("users") },
+  args: { userToken: v.optional(v.string()), userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // Get all kid profiles for this user
     const kidProfiles = await ctx.db
       .query("kidProfiles")
@@ -133,10 +135,12 @@ export const getAllKidsStats = query({
 // Get detailed stats for a single kid
 export const getKidDetailedStats = query({
   args: {
+    userToken: v.optional(v.string()),
     kidProfileId: v.id("kidProfiles"),
     days: v.optional(v.number()), // Number of days to analyze (default 30)
   },
   handler: async (ctx, args) => {
+    await requireProfileOwner(ctx, args.userToken, args.kidProfileId, "listeningStats.getKidDetailedStats");
     const daysToAnalyze = args.days || 30;
 
     // Get kid profile

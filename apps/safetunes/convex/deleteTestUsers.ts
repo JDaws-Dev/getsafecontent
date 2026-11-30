@@ -6,9 +6,10 @@ export default httpAction(async (ctx, request) => {
   const secretKey = url.searchParams.get("key");
   const pattern = url.searchParams.get("pattern");
 
-  const ADMIN_SECRET = process.env.ADMIN_SECRET_KEY || "safetunes-admin-2024";
+  const ADMIN_SECRET = process.env.ADMIN_SECRET_KEY;
 
-  if (secretKey !== ADMIN_SECRET) {
+  // No env var = refuse. (There used to be a hardcoded fallback key.)
+  if (!ADMIN_SECRET || !secretKey || secretKey !== ADMIN_SECRET) {
     return new Response(JSON.stringify({ error: "Invalid key" }), {
       status: 403,
       headers: { "Content-Type": "application/json" }

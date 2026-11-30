@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import { AVATAR_ICONS, COLORS } from '../../constants/avatars';
+import { useAuth } from '../../contexts/AuthContext';
 
 function ListeningStats({ user }) {
-  const allKidsStats = useQuery(api.listeningStats.getAllKidsStats, user ? { userId: user._id } : 'skip');
+  const { token } = useAuth();
+  const allKidsStats = useQuery(api.listeningStats.getAllKidsStats, user ? { userToken: token ?? undefined, userId: user._id } : 'skip');
   const [selectedKidId, setSelectedKidId] = useState(null);
   const [detailDays, setDetailDays] = useState(30);
 
   const detailedStats = useQuery(
     api.listeningStats.getKidDetailedStats,
-    selectedKidId ? { kidProfileId: selectedKidId, days: detailDays } : 'skip'
+    selectedKidId ? { userToken: token ?? undefined, kidProfileId: selectedKidId, days: detailDays } : 'skip'
   );
 
   // Helper functions for avatar and color

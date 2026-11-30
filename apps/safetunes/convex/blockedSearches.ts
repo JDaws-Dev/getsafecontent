@@ -1,4 +1,5 @@
-import { mutation, query } from "./_generated/server";
+import { mutation, query, internalMutation } from "./_generated/server";
+import { requireOwner, requireOwnedDoc } from "./identity";
 import { v } from "convex/values";
 
 // Log a blocked search attempt
@@ -10,6 +11,9 @@ export const logBlockedSearch = mutation({
     blockedReason: v.string(),
   },
   handler: async (ctx, args) => {
+    // Kid write (no parent session): it must land on this kid's own parent.
+    const kid = await ctx.db.get(args.kidProfileId);
+    if (!kid || kid.userId !== args.userId) throw new Error("You don't have access to that.");
     return await ctx.db.insert("blockedSearches", {
       userId: args.userId,
       kidProfileId: args.kidProfileId,
@@ -24,9 +28,11 @@ export const logBlockedSearch = mutation({
 // Get all blocked searches for a parent user
 export const getBlockedSearches = query({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     const blockedSearches = await ctx.db
       .query("blockedSearches")
       .withIndex("by_user_and_date", (q) => q.eq("userId", args.userId))
@@ -55,9 +61,11 @@ export const getBlockedSearches = query({
 // Delete a blocked search record
 export const deleteBlockedSearch = mutation({
   args: {
+    userToken: v.optional(v.string()),
     searchId: v.id("blockedSearches"),
   },
   handler: async (ctx, args) => {
+    await requireOwnedDoc(ctx, args.userToken, args.searchId);
     await ctx.db.delete(args.searchId);
   },
 });
@@ -65,9 +73,11 @@ export const deleteBlockedSearch = mutation({
 // Clear all blocked searches for a user
 export const clearAllBlockedSearches = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     const searches = await ctx.db
       .query("blockedSearches")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -84,9 +94,11 @@ export const clearAllBlockedSearches = mutation({
 // Get count of unread blocked searches
 export const getUnreadBlockedSearchesCount = query({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     const unreadSearches = await ctx.db
       .query("blockedSearches")
       .withIndex("by_user_and_read", (q) =>
@@ -99,7 +111,7 @@ export const getUnreadBlockedSearchesCount = query({
 });
 
 // Mark a blocked search as read
-export const markBlockedSearchAsRead = mutation({
+export const markBlockedSearchAsRead = internalMutation({
   args: {
     searchId: v.id("blockedSearches"),
   },
@@ -113,9 +125,11 @@ export const markBlockedSearchAsRead = mutation({
 // Mark all blocked searches as read for a user
 export const markAllBlockedSearchesAsRead = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     const unreadSearches = await ctx.db
       .query("blockedSearches")
       .withIndex("by_user_and_read", (q) =>

@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
+import { internalQuery } from "./_generated/server";
 
 // Get ALL approved songs for a kid (from both full albums and individual song approvals)
-export const getAllApprovedSongsForKid = query({
+export const getAllApprovedSongsForKid = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     // Get the kid profile to find the userId

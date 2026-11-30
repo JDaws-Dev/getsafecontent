@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, mutation, internalMutation } from "./_generated/server";
+import { query, mutation, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { requireOwner } from "./identity";
@@ -31,7 +31,7 @@ export const getDeniedSongRequests = query({
 });
 
 // Get song requests for a specific kid
-export const getSongRequestsByKid = query({
+export const getSongRequestsByKid = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     return await ctx.db
@@ -85,6 +85,9 @@ export const createSongRequest = mutation({
     // Get kid profile for name
     const kidProfile = await ctx.db.get(args.kidProfileId);
     if (!kidProfile) throw new Error("Kid profile not found");
+    // Kid path (no parent session): the request must go to THIS kid's own
+    // parent — the client-supplied userId can't route it to another family.
+    if (kidProfile.userId !== args.userId) throw new Error("You don't have access to that.");
 
     // Create new request
     const requestId = await ctx.db.insert("songRequests", {

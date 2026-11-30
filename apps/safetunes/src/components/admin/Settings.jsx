@@ -58,7 +58,7 @@ function Settings({ user, onLogout, initialSection }) {
   const { token } = useAuth();
   const isNativeApp = useIsNativeApp();
   const embedded = isEmbedded();
-  const fullUser = useQuery(api.users.getUser, user ? { userId: user._id } : 'skip');
+  const fullUser = useQuery(api.users.getUser, user ? { userToken: token ?? undefined, userId: user._id } : 'skip');
   const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];
   const updateKidProfile = useMutation(api.kidProfiles.updateKidProfile);
   const createKidProfile = useMutation(api.kidProfiles.createKidProfile);
@@ -185,16 +185,8 @@ function Settings({ user, onLogout, initialSection }) {
       return;
     }
 
-    if (!accountForm.email.trim()) {
-      setAccountError('Email is required');
-      return;
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(accountForm.email)) {
-      setAccountError('Please enter a valid email address');
-      return;
-    }
+    // Email is the sign-in identity shared by every Safe Family app, so it
+    // can't be changed from here (the server refuses it too).
 
     setAccountLoading(true);
 
@@ -202,7 +194,7 @@ function Settings({ user, onLogout, initialSection }) {
       await updateUserMutation({
         userId: user._id,
         name: accountForm.name.trim(),
-        email: accountForm.email.trim().toLowerCase(),
+        userToken: token ?? undefined,
       });
 
       setAccountSuccess('Account updated successfully!');
@@ -261,7 +253,7 @@ function Settings({ user, onLogout, initialSection }) {
     setDeleteLoading(true);
 
     try {
-      await deleteOwnAccount({ email: user.email });
+      await deleteOwnAccount({ userToken: token ?? undefined });
       onLogout();
       navigate('/');
     } catch (error) {
@@ -721,6 +713,7 @@ function Settings({ user, onLogout, initialSection }) {
                   const newValue = !fullUser?.globalHideArtwork;
                   try {
                     await setGlobalHideArtwork({
+                      userToken: token ?? undefined,
                       userId: user._id,
                       globalHideArtwork: newValue,
                     });
@@ -854,11 +847,12 @@ function Settings({ user, onLogout, initialSection }) {
                   <input
                     type="email"
                     value={accountForm.email}
-                    onChange={(e) => setAccountForm({ ...accountForm, email: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent"
+                    readOnly
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-500"
                     placeholder="your@email.com"
                     autoComplete="email"
                   />
+                  <p className="mt-1 text-xs text-gray-500">This is your Safe Family sign-in email. Change it from your Safe Family account.</p>
                 </div>
 
                 {accountError && (

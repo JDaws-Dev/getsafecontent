@@ -1,9 +1,22 @@
 import { v } from "convex/values";
-import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import { api, internal } from "./_generated/api";
+import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { resolveTunesIdentity } from "./identity";
+import { verifyMarketingToken } from "./safeAuth";
 
-// Central accounts service URL (marketing site)
-const CENTRAL_ACCOUNTS_URL = process.env.CENTRAL_ACCOUNTS_URL || "https://getsafefamily.com";
+// Central accounts service (Marketing Central's Convex HTTP site). The old
+// default, https://getsafefamily.com, is the Next.js site — it has no
+// /verifyAppAccess route, so every check silently fell back to local status.
+const CENTRAL_ACCOUNTS_URL = process.env.CENTRAL_ACCOUNTS_URL || "https://adamant-crow-705.convex.site";
+
+/** Verified login email for a Marketing JWT, or null. Never throws. */
+async function verifiedEmail(userToken: string | undefined): Promise<string | null> {
+  const verified = await verifyMarketingToken(userToken, process.env.MARKETING_JWT_SECRET);
+  return verified?.email ?? null;
+}
+
+const sameEmail = (a: string | undefined | null, b: string | undefined | null) =>
+  !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // Cache duration for central access verification (5 minutes)
 const CENTRAL_ACCESS_CACHE_MS = 5 * 60 * 1000;
@@ -83,15 +96,17 @@ export const applyCouponCode = internalMutation({
 });
 
 /**
- * Get SafeTunes user data by email
+ * Get the signed-in parent's own SafeTunes user record. The email must match
+ * the verified login token — before this, anyone could read any family's
+ * record (family code, Stripe ids) by typing an email. Returns null when the
+ * token is missing/invalid or belongs to someone else.
  */
 export const getSafeTunesUserByEmail = query({
-  args: { email: v.string() },
+  args: { email: v.string(), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    return await ctx.db
-      .query("users")
-      .withIndex("email", (q) => q.eq("email", args.email))
-      .first();
+    const me = await resolveTunesIdentity(ctx, args.userToken);
+    if (!me || !sameEmail(me.email, args.email)) return null;
+    return me;
   },
 });
 
@@ -103,12 +118,19 @@ export const ensureSafeTunesUser = mutation({
   args: {
     email: v.string(),
     name: v.string(),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Only for the verified signed-in parent — the account is created under
+    // the token's email, never a client-supplied one.
+    const email = await verifiedEmail(args.userToken);
+    if (!email) throw new Error("Please sign in again.");
+    if (!sameEmail(email, args.email)) throw new Error("You don't have access to that.");
+
     // Check if SafeTunes user already exists
     const existing = await ctx.db
       .query("users")
-      .withIndex("email", (q) => q.eq("email", args.email))
+      .withIndex("email", (q) => q.eq("email", email))
       .first();
 
     if (existing) {
@@ -117,7 +139,7 @@ export const ensureSafeTunesUser = mutation({
     }
 
     // User doesn't exist locally, create them
-    console.warn(`[ensureSafeTunesUser] Creating missing user: ${args.email}`);
+    console.warn(`[ensureSafeTunesUser] Creating missing user: ${email}`);
 
     // Generate a unique family code
     let familyCode = "";
@@ -138,7 +160,7 @@ export const ensureSafeTunesUser = mutation({
 
     // Create the missing user with trial status
     const userId = await ctx.db.insert("users", {
-      email: args.email,
+      email,
       name: args.name,
       familyCode: familyCode,
       createdAt: Date.now(),
@@ -147,11 +169,11 @@ export const ensureSafeTunesUser = mutation({
 
     // Send welcome email since they probably didn't get one
     await ctx.scheduler.runAfter(0, internal.emails.sendTrialSignupEmails, {
-      userEmail: args.email,
+      userEmail: email,
       userName: args.name,
     });
 
-    console.log(`[ensureSafeTunesUser] Created missing user: ${args.email} -> ${userId}`);
+    console.log(`[ensureSafeTunesUser] Created missing user: ${email} -> ${userId}`);
 
     return { userId, wasCreated: true };
   },
@@ -201,6 +223,7 @@ export const updateSafeTunesUserSubscription = internalMutation({
 export const verifyCentralAccess = action({
   args: {
     email: v.string(),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<{
     hasAccess: boolean;
@@ -208,8 +231,15 @@ export const verifyCentralAccess = action({
     subscriptionStatus: string | null;
     cached: boolean;
   }> => {
+    // Only the verified signed-in parent can check (and refresh) their own
+    // access. The email used below is the token's, not the client's.
+    const email = await verifiedEmail(args.userToken);
+    if (!email || !sameEmail(email, args.email)) {
+      return { hasAccess: false, reason: "unauthenticated", subscriptionStatus: null, cached: false };
+    }
+
     // Get user by email
-    const user = await ctx.runQuery(internal.userSync.getUserByEmailInternal, { email: args.email });
+    const user = await ctx.runQuery(internal.userSync.getUserByEmailInternal, { email });
 
     if (!user) {
       return {
@@ -249,14 +279,19 @@ export const verifyCentralAccess = action({
 
     try {
       const url = new URL("/verifyAppAccess", CENTRAL_ACCOUNTS_URL);
-      url.searchParams.set("email", args.email);
+      url.searchParams.set("email", email);
       url.searchParams.set("app", "safetunes");
+      // The key goes in a header. NOTE: Marketing Central's /verifyAppAccess
+      // (sites/marketing/convex/http.ts) currently reads ONLY ?key=, so it
+      // also rides in the query string until the hub accepts x-admin-key —
+      // then delete the next line.
       url.searchParams.set("key", adminKey);
 
       const response = await fetch(url.toString(), {
         method: "GET",
         headers: {
           "Content-Type": "application/json",
+          "x-admin-key": adminKey,
         },
       });
 
@@ -287,7 +322,7 @@ export const verifyCentralAccess = action({
       // Sync local subscription status with central if different
       if (result.subscriptionStatus && result.subscriptionStatus !== user.subscriptionStatus) {
         await ctx.runMutation(internal.userSync.syncFromCentralAccess, {
-          email: args.email,
+          email,
           subscriptionStatus: result.subscriptionStatus,
           subscriptionEndsAt: result.subscriptionEndsAt,
           trialExpiresAt: result.trialExpiresAt,
@@ -295,7 +330,7 @@ export const verifyCentralAccess = action({
       } else {
         // Just update the cache expiry
         await ctx.runMutation(internal.userSync.updateCentralAccessCache, {
-          email: args.email,
+          email,
         });
       }
 
@@ -394,7 +429,7 @@ const CENTRAL_AUTH_URL = "https://adamant-crow-705.convex.site";
  * 3. If user is new, they get trial status (already set by central)
  * 4. If user exists but not entitled to this app, set status to "inactive"
  */
-export const syncOAuthUserWithCentral = action({
+export const syncOAuthUserWithCentral = internalAction({
   args: {
     email: v.string(),
     name: v.optional(v.string()),
@@ -470,7 +505,7 @@ export const syncOAuthUserWithCentral = action({
       const effectiveStatus = isEntitled ? centralUser.subscriptionStatus : "inactive";
 
       // Sync the subscription status to local user
-      await ctx.runMutation(api.userSync.syncOAuthUserStatus, {
+      await ctx.runMutation(internal.userSync.syncOAuthUserStatus, {
         email: args.email,
         subscriptionStatus: effectiveStatus,
         trialExpiresAt: centralUser.trialExpiresAt,
@@ -501,7 +536,7 @@ export const syncOAuthUserWithCentral = action({
  * Sync OAuth user's subscription status from central.
  * Called by syncOAuthUserWithCentral action.
  */
-export const syncOAuthUserStatus = mutation({
+export const syncOAuthUserStatus = internalMutation({
   args: {
     email: v.string(),
     subscriptionStatus: v.string(),

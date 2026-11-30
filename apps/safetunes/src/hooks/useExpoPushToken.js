@@ -9,8 +9,9 @@ import { api } from '../../convex/_generated/api';
  * @param {object} options
  * @param {string} options.userId - Parent user ID (for parent pages)
  * @param {string} options.kidProfileId - Kid profile ID (for kid pages)
+ * @param {string} options.userToken - Parent's login token (required with userId)
  */
-export function useExpoPushToken({ userId, kidProfileId }) {
+export function useExpoPushToken({ userId, kidProfileId, userToken }) {
   const saveParentToken = useMutation(api.expoPushTokens.saveParentPushToken);
   const saveKidToken = useMutation(api.expoPushTokens.saveKidPushToken);
   const tokenSaved = useRef(false);
@@ -30,7 +31,7 @@ export function useExpoPushToken({ userId, kidProfileId }) {
           console.log('Saved Expo push token for kid:', kidProfileId);
         } else if (userId) {
           // Save token for parent
-          await saveParentToken({ userId, expoPushToken: token });
+          await saveParentToken({ userId, expoPushToken: token, userToken: userToken ?? undefined });
           console.log('Saved Expo push token for parent:', userId);
         }
         tokenSaved.current = true;
@@ -50,5 +51,5 @@ export function useExpoPushToken({ userId, kidProfileId }) {
     return () => {
       window.removeEventListener('expoPushToken', handlePushToken);
     };
-  }, [userId, kidProfileId, saveParentToken, saveKidToken]);
+  }, [userId, kidProfileId, userToken, saveParentToken, saveKidToken]);
 }

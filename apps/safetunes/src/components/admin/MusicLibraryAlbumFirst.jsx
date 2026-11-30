@@ -20,7 +20,7 @@ function MusicLibraryAlbumFirst({ user }) {
 
   // Album tracks for song search
   const albumTracks = useQuery(api.albums.getAllAlbumTracksForUser,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   // Helper functions

@@ -4,6 +4,7 @@ import { api } from '../../../convex/_generated/api';
 import { useToast } from '../common/Toast';
 import { Check, ExternalLink, Clock } from 'lucide-react';
 import { topNavigate } from '../../lib/embed';
+import { useAuth } from '../../contexts/AuthContext';
 
 // ============================================================
 // ICONS (inline SVGs — no emoji in the UI)
@@ -87,8 +88,9 @@ const ALLOWED_SITES = [
 ];
 
 function GettingStarted({ user, onNavigateToTab }) {
+  const { token } = useAuth();
   const { showToast, ToastContainer } = useToast();
-  const fullUser = useQuery(api.users.getUser, user ? { userId: user._id } : 'skip');
+  const fullUser = useQuery(api.users.getUser, user ? { userToken: token ?? undefined, userId: user._id } : 'skip');
     const [showAdvancedTips, setShowAdvancedTips] = useState(false);
 
   // Progress tracking state - persisted in localStorage

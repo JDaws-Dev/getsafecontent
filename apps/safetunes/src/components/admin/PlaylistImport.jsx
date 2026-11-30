@@ -348,6 +348,7 @@ function PlaylistImport({ user }) {
 
           // Ensure album record exists with full track list
           await ensureAlbumRecord({
+            userToken: token ?? undefined,
             userId: user._id,
             appleAlbumId: albumId,
             albumName: attr.name,
@@ -380,6 +381,7 @@ function PlaylistImport({ user }) {
           const genres = cachedAlbum?.genres || [];
 
           const songId = await approveSong({
+            userToken: token ?? undefined,
             userId: user._id,
             kidProfileId: selectedKidForPlaylist, // Associate with specific kid
             appleSongId: track.id,
@@ -420,6 +422,7 @@ function PlaylistImport({ user }) {
 
       // Step 2: Create the playlist
       const playlistId = await createPlaylist({
+        userToken: token ?? undefined,
         userId: user._id,
         kidProfileId: selectedKidForPlaylist,
         name: playlistName,
@@ -436,6 +439,7 @@ function PlaylistImport({ user }) {
       });
 
       await addSongsToPlaylist({
+        userToken: token ?? undefined,
         playlistId: playlistId,
         songs: songsForPlaylist,
       });
@@ -577,6 +581,7 @@ function PlaylistImport({ user }) {
 
           // Ensure album record exists with full track list
           await ensureAlbumRecord({
+            userToken: token ?? undefined,
             userId: user._id,
             appleAlbumId: albumId,
             albumName: attr.name,
@@ -619,6 +624,7 @@ function PlaylistImport({ user }) {
         }));
 
         await addPlaylistToDiscover({
+          userToken: token ?? undefined,
           userId: user._id,
           applePlaylistId: playlist.id,
           playlistName: playlistName,
@@ -661,6 +667,7 @@ function PlaylistImport({ user }) {
           for (const track of tracks) {
             try {
               await approveSong({
+                userToken: token ?? undefined,
                 userId: user._id,
                 kidProfileId: kidId,
                 appleSongId: track.id,
@@ -699,6 +706,7 @@ function PlaylistImport({ user }) {
           if (songsForPlaylist.length > 0) {
             try {
               const newPlaylistId = await createPlaylist({
+                userToken: token ?? undefined,
                 userId: user._id,
                 kidProfileId: kidId,
                 name: playlistName,
@@ -706,6 +714,7 @@ function PlaylistImport({ user }) {
               });
 
               await addSongsToPlaylist({
+                userToken: token ?? undefined,
                 playlistId: newPlaylistId,
                 songs: songsForPlaylist,
               });

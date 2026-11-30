@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import { action, query, mutation } from "../_generated/server";
-import { api } from "../_generated/api";
+import { action, internalMutation, internalQuery } from "../_generated/server";
+import { internal } from "../_generated/api";
 
 // Generate cache key from request parameters
 function generateQueryHash(params: {
@@ -39,14 +39,14 @@ export const getAiRecommendations = action({
   handler: async (ctx, args) => {
     // CHECK CACHE FIRST
     const queryHash = generateQueryHash(args);
-    const cached = await ctx.runQuery(api.ai.recommendations.getCachedRecommendation, {
+    const cached = await ctx.runQuery(internal.ai.recommendations.getCachedRecommendation, {
       queryHash,
     });
 
     if (cached) {
       console.log("[AI Recommendations] Cache hit! Reusing existing recommendations");
       // UPDATE CACHE STATS
-      await ctx.runMutation(api.ai.recommendations.updateCacheStats, {
+      await ctx.runMutation(internal.ai.recommendations.updateCacheStats, {
         cacheId: cached._id,
       });
       return {
@@ -140,7 +140,7 @@ Return ONLY valid JSON (no markdown, no code blocks) in exactly this format:
       console.log(`[AI Recommendations] Got ${recommendations.length} recommendations from OpenAI`);
 
       // SAVE TO CACHE
-      await ctx.runMutation(api.ai.recommendations.saveToCache, {
+      await ctx.runMutation(internal.ai.recommendations.saveToCache, {
         queryHash,
         kidAge: args.kidAge,
         musicPreferences: args.musicPreferences,
@@ -163,7 +163,7 @@ Return ONLY valid JSON (no markdown, no code blocks) in exactly this format:
 });
 
 // Query to get cached recommendation
-export const getCachedRecommendation = query({
+export const getCachedRecommendation = internalQuery({
   args: { queryHash: v.string() },
   handler: async (ctx, args) => {
     return await ctx.db
@@ -174,7 +174,7 @@ export const getCachedRecommendation = query({
 });
 
 // Mutation to save to cache
-export const saveToCache = mutation({
+export const saveToCache = internalMutation({
   args: {
     queryHash: v.string(),
     kidAge: v.optional(v.number()),
@@ -201,7 +201,7 @@ export const saveToCache = mutation({
 });
 
 // Mutation to update cache stats
-export const updateCacheStats = mutation({
+export const updateCacheStats = internalMutation({
   args: { cacheId: v.id("aiRecommendationCache") },
   handler: async (ctx, args) => {
     const cache = await ctx.db.get(args.cacheId);
@@ -215,7 +215,7 @@ export const updateCacheStats = mutation({
 });
 
 // Query to get cache statistics (for admin dashboard)
-export const getCacheStats = query({
+export const getCacheStats = internalQuery({
   handler: async (ctx) => {
     const allCached = await ctx.db.query("aiRecommendationCache").collect();
 

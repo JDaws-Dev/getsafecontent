@@ -7,7 +7,7 @@ import AdminDashboard from '../components/admin/AdminDashboard';
 import UpgradePrompt from '../components/UpgradePrompt';
 
 function AdminPage() {
-  const { user: centralUser, isAuthenticated, isLoading: isPending, logout } = useAuth();
+  const { user: centralUser, isAuthenticated, isLoading: isPending, logout, token } = useAuth();
   const navigate = useNavigate();
   const logAccessDenied = useMutation(api.subscriptionEvents.logAccessDenied);
   const ensureUser = useMutation(api.userSync.ensureSafeTunesUser);
@@ -21,7 +21,7 @@ function AdminPage() {
   // The subscription status and entitlements come from centralUser (JWT auth)
   const localUser = useQuery(
     api.userSync.getSafeTunesUserByEmail,
-    centralUser?.email ? { email: centralUser.email } : "skip"
+    centralUser?.email ? { email: centralUser.email, userToken: token ?? undefined } : "skip"
   );
 
   // If the user is authenticated via JWT but has no local SafeTunes user record,
@@ -39,6 +39,7 @@ function AdminPage() {
       ensureUser({
         email: centralUser.email,
         name: centralUser.name || centralUser.email.split('@')[0],
+        userToken: token ?? undefined,
       }).then((result) => {
         console.log('[AdminPage] Auto-provisioned local user:', result);
       }).catch((err) => {
@@ -118,6 +119,7 @@ function AdminPage() {
         const trialEndDate = (currentUser.createdAt || Date.now()) + (7 * 24 * 60 * 60 * 1000);
         if (Date.now() > trialEndDate) {
           logAccessDenied({
+            userToken: token ?? undefined,
             email: currentUser.email,
             reason: 'Trial expired',
             subscriptionStatus: 'trial',
@@ -132,6 +134,7 @@ function AdminPage() {
       const needsUpgradeStatuses = ['cancelled', 'canceled', 'past_due', 'expired'];
       if (needsUpgradeStatuses.includes(currentUser.subscriptionStatus)) {
         logAccessDenied({
+          userToken: token ?? undefined,
           email: currentUser.email,
           reason: `Subscription status: ${currentUser.subscriptionStatus}`,
           subscriptionStatus: currentUser.subscriptionStatus,

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
+import { requireOwner } from "./identity";
 
 // Validate Expo push token format
 const isValidExpoPushToken = (token: string): boolean => {
@@ -11,8 +12,12 @@ export const saveParentPushToken = mutation({
   args: {
     userId: v.id("users"),
     expoPushToken: v.string(),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Parent-only: whoever sets this token receives the parent's request
+    // alerts (kid names + song titles), so the caller must BE that parent.
+    await requireOwner(ctx, args.userToken, args.userId);
     // Validate token format
     if (!isValidExpoPushToken(args.expoPushToken)) {
       throw new Error("Invalid push token format");
@@ -23,10 +28,6 @@ export const saveParentPushToken = mutation({
     if (!user) {
       throw new Error("User not found");
     }
-
-    // Note: In a WebView app, we can't easily verify the caller is the user
-    // since auth happens in the web layer. The token format validation and
-    // userId verification provide reasonable protection.
 
     await ctx.db.patch(args.userId, {
       expoPushToken: args.expoPushToken,

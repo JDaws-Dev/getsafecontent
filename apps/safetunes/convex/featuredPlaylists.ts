@@ -1,10 +1,12 @@
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalQuery } from "./_generated/server";
+import { requireOwner, requireOwnedDoc, requireKidsOfOwner } from "./identity";
 import { isOverDailyAllowance } from "./timeControls";
 
 // Add a playlist to Discover (featured playlists)
 export const addPlaylistToDiscover = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     applePlaylistId: v.string(),
     playlistName: v.string(),
@@ -27,6 +29,8 @@ export const addPlaylistToDiscover = mutation({
     })),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
+    await requireKidsOfOwner(ctx, args.userId, args.featuredForKids);
     // Check if playlist already exists for this user
     const existing = await ctx.db
       .query("featuredPlaylists")
@@ -113,7 +117,7 @@ export const addPlaylistToDiscover = mutation({
 });
 
 // Get featured playlists for a kid
-export const getFeaturedPlaylistsForKid = query({
+export const getFeaturedPlaylistsForKid = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     // Time-limit gate — see songs.getApprovedSongsForKid.
@@ -155,8 +159,9 @@ export const getFeaturedPlaylistTracks = query({
 
 // Get all featured playlists for a user (admin view)
 export const getFeaturedPlaylistsForUser = query({
-  args: { userId: v.id("users") },
+  args: { userToken: v.optional(v.string()), userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     return await ctx.db
       .query("featuredPlaylists")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -166,8 +171,9 @@ export const getFeaturedPlaylistsForUser = query({
 
 // Remove a featured playlist
 export const removeFeaturedPlaylist = mutation({
-  args: { playlistId: v.id("featuredPlaylists") },
+  args: { userToken: v.optional(v.string()), playlistId: v.id("featuredPlaylists") },
   handler: async (ctx, args) => {
+    await requireOwnedDoc(ctx, args.userToken, args.playlistId);
     // Delete tracks first
     const tracks = await ctx.db
       .query("featuredPlaylistTracks")
@@ -186,10 +192,12 @@ export const removeFeaturedPlaylist = mutation({
 // Remove a single track from a featured playlist
 export const removeTrackFromFeaturedPlaylist = mutation({
   args: {
+    userToken: v.optional(v.string()),
     playlistId: v.id("featuredPlaylists"),
     appleSongId: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireOwnedDoc(ctx, args.userToken, args.playlistId);
     const tracks = await ctx.db
       .query("featuredPlaylistTracks")
       .withIndex("by_playlist", (q) => q.eq("playlistId", args.playlistId))

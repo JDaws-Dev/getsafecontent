@@ -32,9 +32,9 @@ function LibraryiTunes({ user, context = 'library', featuredOnly = false }) {
 
   // Fetch data based on context
   const libraryAlbums = useQuery(api.albums.getApprovedAlbums, user && context === 'library' ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];
-  const librarySongs = useQuery(api.songs.getApprovedSongs, user && context === 'library' ? { userId: user._id } : 'skip') || [];
-  const featuredAlbums = useQuery(api.featured.getFeaturedAlbums, user && context === 'discover' ? { userId: user._id } : 'skip') || [];
-  const featuredSongs = useQuery(api.featured.getFeaturedSongs, user && context === 'discover' ? { userId: user._id } : 'skip') || [];
+  const librarySongs = useQuery(api.songs.getApprovedSongs, user && context === 'library' ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
+  const featuredAlbums = useQuery(api.featured.getFeaturedAlbums, user && context === 'discover' ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
+  const featuredSongs = useQuery(api.featured.getFeaturedSongs, user && context === 'discover' ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
 
   // Use the appropriate data source based on context
   const albums = context === 'discover' ? featuredAlbums.map(album => ({
@@ -65,8 +65,8 @@ function LibraryiTunes({ user, context = 'library', featuredOnly = false }) {
     kidProfileId: null, // Featured songs are for all kids
   })) : librarySongs;
 
-  const playlists = useQuery(api.playlists.getPlaylists, user && context === 'library' ? { userId: user._id } : 'skip') || [];
-  const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userId: user._id } : 'skip') || [];
+  const playlists = useQuery(api.playlists.getPlaylists, user && context === 'library' ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
+  const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userToken: token ?? undefined, userId: user._id } : 'skip') || [];
 
   // Mutations
   const removeAlbum = useMutation(api.albums.removeApprovedAlbum);
@@ -258,6 +258,7 @@ function LibraryiTunes({ user, context = 'library', featuredOnly = false }) {
     try {
       for (const kidId of selectedKidsForPlaylist) {
         await createPlaylist({
+          userToken: token ?? undefined,
           userId: user._id,
           kidProfileId: kidId,
           name: newPlaylistName,
@@ -917,6 +918,7 @@ function LibraryiTunes({ user, context = 'library', featuredOnly = false }) {
                                     const approvePromises = albumTracks
                                       .filter(t => t.id !== track.id) // Exclude this track
                                       .map(t => approveSong({
+                                        userToken: token ?? undefined,
                                         userId: user._id,
                                         appleSongId: t.id,
                                         songName: t.attributes.name,
@@ -930,12 +932,13 @@ function LibraryiTunes({ user, context = 'library', featuredOnly = false }) {
                                   } else {
                                     // Individual song approval, just remove it
                                     console.log('Removing song:', approvedSong._id);
-                                    await removeSong({ songId: approvedSong._id });
+                                    await removeSong({ userToken: token ?? undefined, songId: approvedSong._id });
                                   }
                                 } else {
                                   // Toggling ON - add as individual song approval
                                   console.log('Approving song:', track.attributes.name);
                                   await approveSong({
+                                    userToken: token ?? undefined,
                                     userId: user._id,
                                     appleSongId: track.id,
                                     songName: track.attributes.name,
@@ -982,6 +985,7 @@ function LibraryiTunes({ user, context = 'library', featuredOnly = false }) {
                     onClick={async () => {
                       const newHideState = !songModal.data.hideArtwork;
                       await toggleAlbumArtwork({
+                        userToken: token ?? undefined,
                         userId: user._id,
                         appleAlbumId: songModal.data.appleAlbumId,
                         hideArtwork: newHideState,
@@ -1003,11 +1007,11 @@ function LibraryiTunes({ user, context = 'library', featuredOnly = false }) {
                 <button
                   onClick={() => {
                     if (songModal.data.isFullAlbum) {
-                      removeAlbum({ albumId: songModal.data.id });
+                      removeAlbum({ userToken: token ?? undefined, albumId: songModal.data.id });
                     } else {
                       // For partial albums, remove all individual songs
                       songModal.data.approvedSongs.forEach(song => {
-                        removeSong({ songId: song._id });
+                        removeSong({ userToken: token ?? undefined, songId: song._id });
                       });
                     }
                     closeSongModal();
@@ -1023,7 +1027,7 @@ function LibraryiTunes({ user, context = 'library', featuredOnly = false }) {
               <div className="p-6 border-t border-gray-200">
                 <button
                   onClick={() => {
-                    removePlaylist({ playlistId: songModal.data._id });
+                    removePlaylist({ userToken: token ?? undefined, playlistId: songModal.data._id });
                     closeSongModal();
                   }}
                   className="w-full px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium transition"

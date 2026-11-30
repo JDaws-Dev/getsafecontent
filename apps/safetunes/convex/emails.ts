@@ -962,19 +962,3 @@ export const sendAdminTrialExpirationSummary = internalAction({
   },
 });
 
-/**
- * Compatibility shim for one release: browsers still running the previous
- * frontend call this public name before opening the Stripe cancel page. It
- * used to send the email with client-supplied details; now it does nothing
- * and reports success, so those parents still reach Stripe. Remove once every
- * cached frontend has rolled over.
- */
-export const sendCancellationReasonEmail = action({
-  args: {
-    userEmail: v.optional(v.string()),
-    userName: v.optional(v.string()),
-    reason: v.optional(v.string()),
-    otherReason: v.optional(v.string()),
-  },
-  handler: async () => ({ success: true }),
-});

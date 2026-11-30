@@ -1,9 +1,11 @@
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
+import { requireOwner, requireOwnedDoc, requireKidsOfOwner } from "./identity";
 
 // Pre-approve an artist
 export const preApproveArtist = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     kidProfileId: v.optional(v.id("kidProfiles")),
     artistName: v.string(),
@@ -13,6 +15,8 @@ export const preApproveArtist = mutation({
     preApprovedBy: v.string(), // Parent name
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
+    await requireKidsOfOwner(ctx, args.userId, [args.kidProfileId]);
     // Check if already pre-approved
     const existing = await ctx.db
       .query("preApprovedContent")
@@ -49,7 +53,7 @@ export const preApproveArtist = mutation({
 });
 
 // Pre-approve a genre
-export const preApproveGenre = mutation({
+export const preApproveGenre = internalMutation({
   args: {
     userId: v.id("users"),
     kidProfileId: v.optional(v.id("kidProfiles")),
@@ -96,7 +100,7 @@ export const preApproveGenre = mutation({
 });
 
 // Pre-approve an album
-export const preApproveAlbum = mutation({
+export const preApproveAlbum = internalMutation({
   args: {
     userId: v.id("users"),
     kidProfileId: v.optional(v.id("kidProfiles")),
@@ -150,17 +154,20 @@ export const preApproveAlbum = mutation({
 // Remove a pre-approval
 export const removePreApproval = mutation({
   args: {
+    userToken: v.optional(v.string()),
     preApprovalId: v.id("preApprovedContent"),
   },
   handler: async (ctx, args) => {
+    await requireOwnedDoc(ctx, args.userToken, args.preApprovalId);
     await ctx.db.delete(args.preApprovalId);
   },
 });
 
 // Get all pre-approved content for a user
 export const getPreApprovedContent = query({
-  args: { userId: v.id("users") },
+  args: { userToken: v.optional(v.string()), userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     const preApprovals = await ctx.db
       .query("preApprovedContent")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -193,7 +200,7 @@ export const getPreApprovedContent = query({
 });
 
 // Get pre-approved content for a specific kid
-export const getPreApprovedForKid = query({
+export const getPreApprovedForKid = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     // Get the kid profile to find userId
@@ -222,7 +229,7 @@ export const getPreApprovedForKid = query({
 });
 
 // Get pre-approved content by type
-export const getPreApprovedByType = query({
+export const getPreApprovedByType = internalQuery({
   args: {
     userId: v.id("users"),
     contentType: v.string(), // "artist", "genre", "album"

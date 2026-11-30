@@ -1,10 +1,12 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation, internalQuery, MutationCtx } from "./_generated/server";
 import { Doc } from "./_generated/dataModel";
-// getKidProfiles + createKidProfile stay SOFT (reachable from the tokenless kid
-// family-code path); all other parent-only endpoints use the hard variants.
-import { requireOwnerSoft, requireOwner, requireProfileOwner } from "./identity";
+// Every parent-only endpoint uses the hard checks. The kid path only reaches
+// getKidProfilesByFamilyCode / getKidProfile / attemptKidPin, which hand back
+// kidSafeProfile shapes (no PIN hash, lockout counters or push tokens).
+import { requireOwner, requireProfileOwner, kidSafeProfile } from "./identity";
 import { hashPin, verifyPin, isHashedPin } from "./safeAuth";
+import { signKidSession } from "./kidSession";
 
 // PINs are 4 digits (10k combinations) — the lockout is the real defense,
 // hashing removes the at-rest plaintext. See safeAuth.ts.
@@ -15,7 +17,7 @@ const PIN_LOCK_MS = 5 * 60 * 1000;
 export const getKidProfiles = query({
   args: { userId: v.id("users"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireOwnerSoft(ctx, args.userToken, args.userId, "kidProfiles.getKidProfiles");
+    await requireOwner(ctx, args.userToken, args.userId, "kidProfiles.getKidProfiles");
     return await ctx.db
       .query("kidProfiles")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -49,21 +51,43 @@ export const getKidProfilesByFamilyCode = query({
     return {
       userId: user._id,
       familyName: user.name,
-      profiles: profiles.map(({ pin, ...rest }) => ({
-        ...rest,
-        hasPin: Boolean(pin),
-      })),
+      profiles: profiles.map(kidSafeProfile),
     };
   },
 });
 
-// Get a single kid profile by ID
+// Get a single kid profile by ID (KID PATH — the kid screen polls this for
+// musicPaused / renames). Secrets stripped.
 export const getKidProfile = query({
+  args: { profileId: v.id("kidProfiles") },
+  handler: async (ctx, args) => {
+    const profile = await ctx.db.get(args.profileId);
+    return profile ? kidSafeProfile(profile) : null;
+  },
+});
+
+// Full row for internal callers (push notifications).
+export const getKidProfileInternal = internalQuery({
   args: { profileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     return await ctx.db.get(args.profileId);
   },
 });
+
+/**
+ * Kid session token for a profile — proof that THIS device signed in as that
+ * kid (entered their PIN, or redeemed a kid pass). kidPass.mintKidPass requires
+ * it for PIN-protected kids. Null when the family has no code or the secret is
+ * missing (then the kid simply doesn't get one-tap switching).
+ */
+export async function kidSessionFor(
+  ctx: { db: MutationCtx["db"] },
+  profile: { _id: Doc<"kidProfiles">["_id"]; userId: Doc<"kidProfiles">["userId"] },
+): Promise<string | null> {
+  const parent = await ctx.db.get(profile.userId);
+  if (!parent?.familyCode) return null;
+  return await signKidSession({ fc: parent.familyCode, pid: profile._id });
+}
 
 // Verify kid PIN (read-only compat shim — prefer attemptKidPin, which
 // enforces the failed-attempt lockout).
@@ -91,7 +115,10 @@ export const attemptKidPin = mutation({
   handler: async (ctx, args) => {
     const profile = await ctx.db.get(args.profileId);
     if (!profile?.pin) return { valid: false, locked: false };
-    return await checkKidPinWithLockout(ctx, profile, args.pin);
+    const result = await checkKidPinWithLockout(ctx, profile, args.pin);
+    // On success also hand back a kid session (see kidSessionFor).
+    if (result.valid) return { ...result, kidSession: await kidSessionFor(ctx, profile) };
+    return result;
   },
 });
 
@@ -182,7 +209,7 @@ export const createKidProfile = mutation({
     userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireOwnerSoft(ctx, args.userToken, args.userId, "kidProfiles.createKidProfile");
+    await requireOwner(ctx, args.userToken, args.userId, "kidProfiles.createKidProfile");
     return await ctx.db.insert("kidProfiles", {
       userId: args.userId,
       name: args.name,

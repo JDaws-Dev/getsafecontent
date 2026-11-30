@@ -26,7 +26,7 @@ const SYNC_INTERVAL_MS = 60 * 60 * 1000;
  * }}
  */
 export function useSubscriptionSync() {
-  const { user: currentUser, isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const { user: currentUser, isAuthenticated, isLoading: isAuthLoading, token } = useAuth();
   const verifyCentralAccess = useAction(api.userSync.verifyCentralAccess);
 
   // Track sync state
@@ -44,7 +44,7 @@ export function useSubscriptionSync() {
     isSyncingRef.current = true;
 
     try {
-      const result = await verifyCentralAccess({ email: currentUser.email });
+      const result = await verifyCentralAccess({ email: currentUser.email, userToken: token ?? undefined });
       lastSyncRef.current = Date.now();
 
       if (!result.cached) {
@@ -59,7 +59,7 @@ export function useSubscriptionSync() {
     } finally {
       isSyncingRef.current = false;
     }
-  }, [isAuthenticated, currentUser, verifyCentralAccess]);
+  }, [isAuthenticated, currentUser, token, verifyCentralAccess]);
 
   // Sync on mount and when auth state changes
   useEffect(() => {

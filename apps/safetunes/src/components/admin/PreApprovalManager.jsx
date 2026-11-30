@@ -2,8 +2,10 @@ import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import { useToast } from '../common/Toast';
+import { useAuth } from '../../contexts/AuthContext';
 
 function PreApprovalManager({ user }) {
+  const { token } = useAuth();
   const { showToast, ToastContainer } = useToast();
   const [activeTab, setActiveTab] = useState('artists'); // artists, discover-genre, ai-recommendations
   const [selectedKidProfile, setSelectedKidProfile] = useState(null); // null = all kids
@@ -11,19 +13,19 @@ function PreApprovalManager({ user }) {
   // Fetch kid profiles
   const kidProfiles = useQuery(
     api.kidProfiles.getKidProfiles,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   // Fetch pre-approved content
   const preApprovedContent = useQuery(
     api.preApprovedContent.getPreApprovedContent,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   );
 
   // Fetch discovery history for stats
   const discoveryHistory = useQuery(
     api.discovery.getDiscoveryHistory,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   );
 
   // Mutations
@@ -133,6 +135,7 @@ function PreApprovalManager({ user }) {
 
     try {
       await preApproveArtist({
+        userToken: token ?? undefined,
         userId: user._id,
         kidProfileId: selectedKidProfile || undefined,
         artistName: artistName.trim(),
@@ -179,6 +182,7 @@ function PreApprovalManager({ user }) {
       for (const name of artistNames) {
         try {
           await preApproveArtist({
+            userToken: token ?? undefined,
             userId: user._id,
             kidProfileId: selectedKidProfile || undefined,
             artistName: name,
@@ -223,6 +227,7 @@ function PreApprovalManager({ user }) {
       for (const name of preset.artists) {
         try {
           await preApproveArtist({
+            userToken: token ?? undefined,
             userId: user._id,
             kidProfileId: selectedKidProfile || undefined,
             artistName: name,
@@ -315,6 +320,7 @@ function PreApprovalManager({ user }) {
     try {
       if (recommendation.type === 'artist') {
         await preApproveArtist({
+          userToken: token ?? undefined,
           userId: user._id,
           kidProfileId: selectedKidProfile || undefined,
           artistName: recommendation.name,
@@ -339,7 +345,7 @@ function PreApprovalManager({ user }) {
     }
 
     try {
-      await removePreApproval({ preApprovalId });
+      await removePreApproval({ userToken: token ?? undefined, preApprovalId });
       showToast('Pre-approval removed', 'success');
     } catch (error) {
       console.error('Failed to remove pre-approval:', error);

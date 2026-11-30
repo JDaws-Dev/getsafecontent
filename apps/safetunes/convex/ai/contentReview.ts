@@ -1,6 +1,7 @@
 import { v } from "convex/values";
-import { action, query, mutation } from "../_generated/server";
-import { api } from "../_generated/api";
+import { action, query, internalMutation, internalQuery } from "../_generated/server";
+import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
 
 // Main action to review content with AI (with caching)
 export const reviewContent = action({
@@ -14,9 +15,11 @@ export const reviewContent = action({
     lyrics: v.optional(v.string()),
     lyricsSource: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
-    // CHECK CACHE FIRST
-    const cached = await ctx.runQuery(api.ai.contentReview.getCachedReview, {
+  // Explicit return type: this action calls functions in its own module, and
+  // without it TS reports a circular 'any' (TS7022) — same as familySync.pull.
+  handler: async (ctx, args): Promise<{ review: Record<string, unknown>; fromCache: boolean; cacheHitCount: number }> => {
+    // CHECK CACHE FIRST (explicit type breaks the api<->module type cycle)
+    const cached: Doc<"contentReviewCache"> | null = await ctx.runQuery(api.ai.contentReview.getCachedReview, {
       reviewType: args.reviewType,
       trackId: args.appleTrackId,
       albumId: args.appleAlbumId,
@@ -25,7 +28,7 @@ export const reviewContent = action({
     if (cached) {
       console.log(`[AI Content Review] Cache hit! Reusing review for ${args.trackName || args.albumName}`);
       // UPDATE CACHE STATS
-      await ctx.runMutation(api.ai.contentReview.updateCacheStats, {
+      await ctx.runMutation(internal.ai.contentReview.updateCacheStats, {
         cacheId: cached._id,
       });
       return {
@@ -239,7 +242,7 @@ Remember:
       console.log(`[AI Content Review] Review complete. Found ${review.inappropriateContent?.length || 0} issues`);
 
       // SAVE TO CACHE
-      const cacheId = await ctx.runMutation(api.ai.contentReview.saveToCache, {
+      const cacheId: Id<"contentReviewCache"> = await ctx.runMutation(internal.ai.contentReview.saveToCache, {
         appleTrackId: args.appleTrackId,
         appleAlbumId: args.appleAlbumId,
         reviewType: args.reviewType,
@@ -295,7 +298,7 @@ export const getCachedReview = query({
 });
 
 // Mutation to save to cache
-export const saveToCache = mutation({
+export const saveToCache = internalMutation({
   args: {
     appleTrackId: v.optional(v.string()),
     appleAlbumId: v.optional(v.string()),
@@ -336,7 +339,7 @@ export const saveToCache = mutation({
 });
 
 // Mutation to update cache stats
-export const updateCacheStats = mutation({
+export const updateCacheStats = internalMutation({
   args: { cacheId: v.id("contentReviewCache") },
   handler: async (ctx, args) => {
     const cache = await ctx.db.get(args.cacheId);
@@ -350,7 +353,7 @@ export const updateCacheStats = mutation({
 });
 
 // Query to get cache statistics (for admin dashboard)
-export const getCacheStats = query({
+export const getCacheStats = internalQuery({
   handler: async (ctx) => {
     const allCached = await ctx.db.query("contentReviewCache").collect();
 
@@ -389,7 +392,7 @@ export const getCacheStats = query({
 });
 
 // Query to get review by ID (for displaying cached review)
-export const getReviewById = query({
+export const getReviewById = internalQuery({
   args: { reviewId: v.id("contentReviewCache") },
   handler: async (ctx, args) => {
     return await ctx.db.get(args.reviewId);
@@ -397,7 +400,7 @@ export const getReviewById = query({
 });
 
 // Mutation to clear a cached review (useful for re-testing with updated prompts)
-export const clearCachedReview = mutation({
+export const clearCachedReview = internalMutation({
   args: {
     appleTrackId: v.optional(v.string()),
     appleAlbumId: v.optional(v.string()),
@@ -427,7 +430,7 @@ export const clearCachedReview = mutation({
 });
 
 // Mutation to find and clear cached review by song/artist name
-export const clearCachedReviewByName = mutation({
+export const clearCachedReviewByName = internalMutation({
   args: {
     trackName: v.optional(v.string()),
     albumName: v.optional(v.string()),
@@ -477,7 +480,7 @@ export const clearCachedReviewByName = mutation({
 });
 
 // Mutation to clear ALL cached reviews (useful after updating the prompt)
-export const clearAllCache = mutation({
+export const clearAllCache = internalMutation({
   args: {},
   handler: async (ctx) => {
     const allCached = await ctx.db.query("contentReviewCache").collect();
@@ -497,7 +500,7 @@ export const clearAllCache = mutation({
 });
 
 // Query to get cached album overview
-export const getCachedAlbumOverview = query({
+export const getCachedAlbumOverview = internalQuery({
   args: {
     appleAlbumId: v.string(),
   },
@@ -536,7 +539,7 @@ export const getCachedAlbumOverviews = query({
 });
 
 // Mutation to save album overview to cache
-export const saveAlbumOverviewToCache = mutation({
+export const saveAlbumOverviewToCache = internalMutation({
   args: {
     appleAlbumId: v.string(),
     albumName: v.string(),
@@ -570,7 +573,7 @@ export const reviewAlbumOverview = action({
   },
   handler: async (ctx, args) => {
     // Check cache first
-    const cached = await ctx.runQuery(api.ai.contentReview.getCachedAlbumOverview, {
+    const cached = await ctx.runQuery(internal.ai.contentReview.getCachedAlbumOverview, {
       appleAlbumId: args.appleAlbumId,
     });
 
@@ -702,7 +705,7 @@ CRITICAL GUIDELINES:
 
       // Save to cache
       try {
-        await ctx.runMutation(api.ai.contentReview.saveAlbumOverviewToCache, {
+        await ctx.runMutation(internal.ai.contentReview.saveAlbumOverviewToCache, {
           appleAlbumId: args.appleAlbumId,
           albumName: args.albumName,
           artistName: args.artistName,
@@ -737,7 +740,7 @@ CRITICAL GUIDELINES:
 
 // Clean up bad "lyrics-cache-only" or "cached-lyrics-only" entries from contentReviewCache
 // These are fake review entries created by the lyrics caching that pollute the AI review cache
-export const cleanupBadCacheEntries = mutation({
+export const cleanupBadCacheEntries = internalMutation({
   args: {},
   handler: async (ctx) => {
     const allCache = await ctx.db.query("contentReviewCache").collect();

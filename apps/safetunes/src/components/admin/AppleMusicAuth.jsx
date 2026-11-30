@@ -91,6 +91,7 @@ function AppleMusicAuth({ user, showOnlyWhenDisconnected = false, audience = 'pa
       // Save to database if user is logged in
       if (user) {
         await updateUser({
+          userToken: token ?? undefined,
           userId: user._id,
           appleMusicAuthorized: true,
           appleMusicAuthDate: Date.now(),
@@ -153,6 +154,7 @@ function AppleMusicAuth({ user, showOnlyWhenDisconnected = false, audience = 'pa
       // Update database if user is logged in
       if (user) {
         await updateUser({
+          userToken: token ?? undefined,
           userId: user._id,
           appleMusicAuthorized: false,
         });

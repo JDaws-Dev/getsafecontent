@@ -30,15 +30,15 @@ function AlbumRequests({ user }) {
     user ? { userId: user._id, userToken: token ?? undefined } : 'skip'
   ) || [];
   const kidProfiles = useQuery(api.kidProfiles.getKidProfiles,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   // Blocked searches
   const blockedSearches = useQuery(api.blockedSearches.getBlockedSearches,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
   const unreadBlockedSearchesCount = useQuery(api.blockedSearches.getUnreadBlockedSearchesCount,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || 0;
 
   const approveAlbumRequest = useMutation(api.albumRequests.approveRequest);
@@ -531,7 +531,7 @@ function AlbumRequests({ user }) {
   // Mark blocked searches as read when viewing the blocked tab
   useEffect(() => {
     if (activeRequestTab === 'blocked' && unreadBlockedSearchesCount > 0) {
-      markAllBlockedSearchesAsRead({ userId: user._id });
+      markAllBlockedSearchesAsRead({ userToken: token ?? undefined, userId: user._id });
     }
   }, [activeRequestTab, unreadBlockedSearchesCount]);
 
@@ -646,6 +646,7 @@ function AlbumRequests({ user }) {
       if (isApproved) {
         try {
           await toggleArtworkMutation({
+            userToken: token ?? undefined,
             userId: user._id,
             appleAlbumId: request.appleAlbumId,
             hideArtwork: !currentStatus,
@@ -709,6 +710,7 @@ function AlbumRequests({ user }) {
           setTimeout(async () => {
             try {
               await toggleArtworkMutation({
+                userToken: token ?? undefined,
                 userId: user._id,
                 appleAlbumId: request.appleAlbumId,
                 hideArtwork: true,
@@ -779,6 +781,7 @@ function AlbumRequests({ user }) {
           for (const track of approvedSongsFromAlbum) {
             try {
               await removeApprovedSongByAppleId({
+                userToken: token ?? undefined,
                 userId: user._id,
                 appleSongId: track.id,
               });
@@ -1343,7 +1346,7 @@ function AlbumRequests({ user }) {
                       onClick={async () => {
                         if (window.confirm('Are you sure you want to clear all blocked searches? This cannot be undone.')) {
                           try {
-                            await clearAllBlockedSearches({ userId: user._id });
+                            await clearAllBlockedSearches({ userToken: token ?? undefined, userId: user._id });
                             showToast('All blocked searches cleared', 'success');
                           } catch (err) {
                             console.error('Failed to clear searches:', err);
@@ -1414,7 +1417,7 @@ function AlbumRequests({ user }) {
                           <button
                             onClick={async () => {
                               try {
-                                await deleteBlockedSearch({ searchId: search._id });
+                                await deleteBlockedSearch({ userToken: token ?? undefined, searchId: search._id });
                                 showToast('Blocked search removed', 'success');
                               } catch (err) {
                                 console.error('Failed to delete search:', err);
@@ -1963,6 +1966,7 @@ function AlbumRequests({ user }) {
                                 onClick={async () => {
                                   try {
                                     await removeApprovedSongByAppleId({
+                                      userToken: token ?? undefined,
                                       userId: user._id,
                                       appleSongId: track.id,
                                     });
@@ -1989,6 +1993,7 @@ function AlbumRequests({ user }) {
                                 onClick={async () => {
                                   try {
                                     await approveSong({
+                                      userToken: token ?? undefined,
                                       userId: user._id,
                                       kidProfileId: request.kidProfileId,
                                       appleSongId: track.id,

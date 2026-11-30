@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { requireProfileOwner } from "./identity";
 
 // Get recently played items for a kid profile (filtered to only show approved songs)
 export const getRecentlyPlayed = query({
@@ -49,8 +50,10 @@ export const getRecentlyPlayed = query({
 
 // Get listening stats for a kid profile
 export const getListeningStats = query({
-  args: { kidProfileId: v.id("kidProfiles") },
+  args: { userToken: v.optional(v.string()), kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
+    // Parent dashboard only — a kid's listening history is the parent's to see.
+    await requireProfileOwner(ctx, args.userToken, args.kidProfileId, "recentlyPlayed.getListeningStats");
     const allItems = await ctx.db
       .query("recentlyPlayed")
       .withIndex("by_kid_profile", (q) => q.eq("kidProfileId", args.kidProfileId))
@@ -109,7 +112,7 @@ export const getListeningStats = query({
 });
 
 // Get all listening history for a kid (for parent dashboard)
-export const getFullListeningHistory = query({
+export const getFullListeningHistory = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     const items = await ctx.db
@@ -135,6 +138,9 @@ export const addRecentlyPlayed = mutation({
     durationInMillis: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    // Kid write: must be filed under this kid's own parent.
+    const kid = await ctx.db.get(args.kidProfileId);
+    if (!kid || kid.userId !== args.userId) throw new Error("You don't have access to that.");
     // Check if this item was already played recently
     const existing = await ctx.db
       .query("recentlyPlayed")

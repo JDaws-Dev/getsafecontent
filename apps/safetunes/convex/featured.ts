@@ -1,14 +1,17 @@
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalMutation } from "./_generated/server";
+import { requireOwner, requireOwnedDoc, requireKidsOfOwner } from "./identity";
 import { isOverDailyAllowance } from "./timeControls";
 
 // Toggle featured status for an album
 export const toggleAlbumFeatured = mutation({
   args: {
+    userToken: v.optional(v.string()),
     albumId: v.id("approvedAlbums"),
     featured: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await requireOwnedDoc(ctx, args.userToken, args.albumId);
     await ctx.db.patch(args.albumId, {
       featured: args.featured,
     });
@@ -18,10 +21,12 @@ export const toggleAlbumFeatured = mutation({
 // Toggle featured status for a song
 export const toggleSongFeatured = mutation({
   args: {
+    userToken: v.optional(v.string()),
     songId: v.id("approvedSongs"),
     featured: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await requireOwnedDoc(ctx, args.userToken, args.songId);
     await ctx.db.patch(args.songId, {
       featured: args.featured,
     });
@@ -33,11 +38,13 @@ export const toggleSongFeatured = mutation({
 // or only to specific kids (featuredForKids has entries)
 export const removeAlbumFromDiscoverForKid = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
     kidProfileId: v.id("kidProfiles"),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     console.log('[removeAlbumFromDiscoverForKid] Called with:', {
       userId: args.userId,
       appleAlbumId: args.appleAlbumId,
@@ -117,12 +124,15 @@ export const removeAlbumFromDiscoverForKid = mutation({
 // Optionally specify which kids can see the album in Discover (empty = all kids)
 export const setAlbumDiscoverable = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
     discoverable: v.boolean(),
     featuredForKids: v.optional(v.array(v.id("kidProfiles"))), // Which kids can see this (empty/null = all kids)
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
+    await requireKidsOfOwner(ctx, args.userId, args.featuredForKids);
     // Get THE album record (UNIFIED: only one per album)
     const album = await ctx.db
       .query("approvedAlbums")
@@ -156,8 +166,9 @@ export const setAlbumDiscoverable = mutation({
 // Get featured (discoverable) albums for a user
 // UNIFIED MODEL: Simply returns albums where featured=true
 export const getFeaturedAlbums = query({
-  args: { userId: v.id("users") },
+  args: { userToken: v.optional(v.string()), userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     // UNIFIED: One record per album, just filter by featured flag
     const allFeaturedAlbums = await ctx.db
       .query("approvedAlbums")
@@ -187,8 +198,9 @@ export const getFeaturedAlbums = query({
 
 // Get featured songs for a user
 export const getFeaturedSongs = query({
-  args: { userId: v.id("users") },
+  args: { userToken: v.optional(v.string()), userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
     return await ctx.db
       .query("approvedSongs")
       .withIndex("by_user_featured", (q) =>
@@ -202,6 +214,7 @@ export const getFeaturedSongs = query({
 // This is used when parent adds album from search to Discover section
 export const addAlbumToDiscover = mutation({
   args: {
+    userToken: v.optional(v.string()),
     userId: v.id("users"),
     appleAlbumId: v.string(),
     albumName: v.string(),
@@ -214,6 +227,8 @@ export const addAlbumToDiscover = mutation({
     hideArtwork: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId);
+    await requireKidsOfOwner(ctx, args.userId, args.kidProfileIds);
     console.log('[addAlbumToDiscover] Adding album:', args.albumName, 'for kids:', args.kidProfileIds);
 
     // Check if album already exists for this user
@@ -264,7 +279,7 @@ export const addAlbumToDiscover = mutation({
 
 // Remove album from Discover COMPLETELY (all records)
 // This handles the legacy per-kid model where multiple records exist with featured=true
-export const removeAlbumFromDiscoverCompletely = mutation({
+export const removeAlbumFromDiscoverCompletely = internalMutation({
   args: {
     userId: v.id("users"),
     appleAlbumId: v.string(),

@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { resolveTunesIdentity } from "./identity";
 
@@ -205,7 +205,7 @@ export async function isOverDailyAllowance(
 }
 
 // Get daily listening time for a kid profile
-export const getDailyListeningTime = query({
+export const getDailyListeningTime = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     const today = await dayKeyForKid(ctx, args.kidProfileId);
@@ -305,6 +305,15 @@ export const addListeningTime = mutation({
     minutes: v.number(), // Minutes to add
   },
   handler: async (ctx, args) => {
+    // Kid write with no parent session: it may only ever ADD time. A negative,
+    // zero or absurd value would let anyone holding a kid id wind the day's
+    // total back and unlock more listening. One call never carries more than a
+    // day's worth of minutes.
+    if (!Number.isFinite(args.minutes) || args.minutes <= 0 || args.minutes > 24 * 60) {
+      throw new Error("Invalid listening time.");
+    }
+    const kid = await ctx.db.get(args.kidProfileId);
+    if (!kid) throw new Error("That profile doesn't exist.");
     const today = await dayKeyForKid(ctx, args.kidProfileId);
 
     // Find existing record for today
@@ -336,7 +345,7 @@ export const addListeningTime = mutation({
 });
 
 // Reset daily listening time (for manual reset by parent)
-export const resetDailyListeningTime = mutation({
+export const resetDailyListeningTime = internalMutation({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     const today = await dayKeyForKid(ctx, args.kidProfileId);
@@ -358,7 +367,7 @@ export const resetDailyListeningTime = mutation({
 });
 
 // Get listening history for a kid (for parent dashboard)
-export const getListeningHistory = query({
+export const getListeningHistory = internalQuery({
   args: {
     kidProfileId: v.id("kidProfiles"),
     days: v.optional(v.number()), // Number of days to fetch (default 7)
@@ -384,12 +393,17 @@ export const getListeningHistory = query({
 });
 
 // Helper to check if current time is within allowed hours
-const isWithinAllowedHours = (startTime: string | undefined, endTime: string | undefined): { allowed: boolean; reason?: string } => {
+// The clock is the FAMILY's (parent's stored timezone, Eastern fallback) — the
+// same fix getTimeLimitSettings got. Convex runs in UTC, so the server clock
+// locked kids out of their evening window.
+const isWithinAllowedHours = (
+  startTime: string | undefined,
+  endTime: string | undefined,
+  timezone: string | undefined,
+): { allowed: boolean; reason?: string } => {
   if (!startTime || !endTime) return { allowed: true };
 
-  const now = new Date();
-  const currentHour = now.getHours();
-  const currentMinute = now.getMinutes();
+  const { currentHour, currentMinute } = localTimeOfDay(timezone);
   const currentTotalMinutes = currentHour * 60 + currentMinute;
 
   const [startHour, startMin] = startTime.split(':').map(Number);
@@ -432,7 +446,8 @@ export const canPlay = query({
 
     // Check time-of-day restrictions first
     if (profile.timeOfDayEnabled) {
-      const timeCheck = isWithinAllowedHours(profile.allowedStartTime, profile.allowedEndTime);
+      const parent = await ctx.db.get(profile.userId);
+      const timeCheck = isWithinAllowedHours(profile.allowedStartTime, profile.allowedEndTime, parent?.timezone);
       if (!timeCheck.allowed) {
         return {
           canPlay: false,
@@ -477,7 +492,7 @@ export const canPlay = query({
 });
 
 // Get time limit status for all kids (for parent dashboard overview)
-export const getAllKidsTimeLimitStatus = query({
+export const getAllKidsTimeLimitStatus = internalQuery({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     // Get all kid profiles for this user

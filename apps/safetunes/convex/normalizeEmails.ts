@@ -11,7 +11,7 @@ import { api } from "./_generated/api";
  *   curl ".../normalizeEmails?key=xxx&action=assignFamilyCodes[&email=a@b.com]"
  *   curl ".../normalizeEmails?key=xxx&action=updateEmail&oldEmail=a@b.com&newEmail=c@d.com"
  */
-export default httpAction(async (ctx, request) => {
+export default httpAction(async (ctx, request): Promise<Response> => {
   const url = new URL(request.url);
   const secretKey = url.searchParams.get("key");
   const ADMIN_SECRET = process.env.SAFETUNES_ADMIN_KEY;

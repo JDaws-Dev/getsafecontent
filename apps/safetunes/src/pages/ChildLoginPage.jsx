@@ -60,6 +60,9 @@ function ChildLoginPage() {
           if (res?.ok && res.profile) {
             localStorage.setItem('safetunes_family_code', res.familyCode);
             localStorage.setItem('safetunes_kid_profile', JSON.stringify(res.profile));
+            // Proof this device is this kid — needed to mint the next kid pass.
+            if (res.kidSession) localStorage.setItem('safetunes_kid_session', res.kidSession);
+            else localStorage.removeItem('safetunes_kid_session');
             localStorage.removeItem('safetunes_child_tab');
             setSavedFamilyCode(res.familyCode);
             setFamilyCode(res.familyCode);
@@ -103,7 +106,7 @@ function ChildLoginPage() {
             return;
           }
           if (savedCode !== normalized) {
-            try { localStorage.removeItem('safetunes_kid_profile'); } catch { /* ignore */ }
+            try { localStorage.removeItem('safetunes_kid_profile'); localStorage.removeItem('safetunes_kid_session'); } catch { /* ignore */ }
           }
           localStorage.setItem('safetunes_family_code', normalized);
           setFamilyCode(normalized);
@@ -199,6 +202,7 @@ function ChildLoginPage() {
     // the PIN itself never reaches the client)
     if (!profile.hasPin) {
       localStorage.setItem('safetunes_kid_profile', JSON.stringify(profile));
+      localStorage.removeItem('safetunes_kid_session');
       // Clear any saved tab preference to start fresh on home
       localStorage.removeItem('safetunes_child_tab');
       setKidProfile(profile);
@@ -243,8 +247,11 @@ function ChildLoginPage() {
             .then((claim) => { if (claim?.status === 'ok') stashPendingMusicToken(claim.musicUserToken); })
             .catch(() => {});
         }
-        // Success - save to localStorage
+        // Success - save to localStorage. The kid session proves this device
+        // entered this kid's PIN (required to mint a cross-app kid pass).
         localStorage.setItem('safetunes_kid_profile', JSON.stringify(selectedProfile));
+        if (result.kidSession) localStorage.setItem('safetunes_kid_session', result.kidSession);
+        else localStorage.removeItem('safetunes_kid_session');
         // Clear any saved tab preference to start fresh on home
         localStorage.removeItem('safetunes_child_tab');
         setKidProfile(selectedProfile);
@@ -265,6 +272,7 @@ function ChildLoginPage() {
 
   const handleLogout = () => {
     localStorage.removeItem('safetunes_kid_profile');
+    localStorage.removeItem('safetunes_kid_session');
     setKidProfile(null);
     setSelectedProfile(null);
     setPin('');
@@ -279,6 +287,7 @@ function ChildLoginPage() {
   const handleChangeFamilyCode = () => {
     localStorage.removeItem('safetunes_family_code');
     localStorage.removeItem('safetunes_kid_profile');
+    localStorage.removeItem('safetunes_kid_session');
     setSavedFamilyCode('');
     setFamilyCode('');
     setKidProfile(null);

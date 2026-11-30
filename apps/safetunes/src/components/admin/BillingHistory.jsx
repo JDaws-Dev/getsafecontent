@@ -2,9 +2,11 @@ import { useState, useEffect } from 'react';
 import { useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import { useToast } from '../common/Toast';
+import { useAuth } from '../../contexts/AuthContext';
 
 function BillingHistory({ stripeCustomerId }) {
   const { showToast, ToastContainer } = useToast();
+  const { token } = useAuth();
   const getInvoiceHistory = useAction(api.stripeActions.getInvoiceHistory);
 
   const [invoices, setInvoices] = useState([]);
@@ -20,7 +22,7 @@ function BillingHistory({ stripeCustomerId }) {
 
       try {
         setLoading(true);
-        const invoiceData = await getInvoiceHistory({ stripeCustomerId });
+        const invoiceData = await getInvoiceHistory({ stripeCustomerId, userToken: token ?? undefined });
         setInvoices(invoiceData);
         setError('');
       } catch (err) {
@@ -32,7 +34,7 @@ function BillingHistory({ stripeCustomerId }) {
     };
 
     fetchInvoices();
-  }, [stripeCustomerId, getInvoiceHistory]);
+  }, [stripeCustomerId, token, getInvoiceHistory]);
 
   const formatCurrency = (amount, currency) => {
     return new Intl.NumberFormat('en-US', {

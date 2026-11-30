@@ -1,5 +1,5 @@
 import { httpAction } from "./_generated/server";
-import { api } from "./_generated/api";
+import { internal } from "./_generated/api";
 
 // CORS headers for cross-origin API access
 const CORS_HEADERS = {
@@ -61,7 +61,7 @@ export default httpAction(async (ctx, request) => {
     }
 
     // Get orphaned records
-    const orphanData = await ctx.runQuery(api.orphanDetection.findOrphanedRecords, {});
+    const orphanData = await ctx.runQuery(internal.orphanDetection.findOrphanedRecords, {});
 
     // JSON response
     if (format === "json") {

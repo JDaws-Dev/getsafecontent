@@ -4,8 +4,10 @@ import { api } from '../../../convex/_generated/api';
 import musicKitService from '../../config/musickit';
 import LyricsModal from './LyricsModal';
 import { useToast } from '../../contexts/ToastContext';
+import { useAuth } from '../../contexts/AuthContext';
 
 function AlbumTracksModal({ album, user, onClose, onAuthRequired }) {
+  const { token } = useAuth();
   const { showToast } = useToast();
   const [tracks, setTracks] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -17,7 +19,7 @@ function AlbumTracksModal({ album, user, onClose, onAuthRequired }) {
 
   const approveSongMutation = useMutation(api.songs.approveSong);
   const approvedSongs = useQuery(api.songs.getApprovedSongs,
-    user ? { userId: user._id } : 'skip'
+    user ? { userToken: token ?? undefined, userId: user._id } : 'skip'
   ) || [];
 
   useEffect(() => {
@@ -76,6 +78,7 @@ function AlbumTracksModal({ album, user, onClose, onAuthRequired }) {
   const handleApproveSong = async (track) => {
     try {
       await approveSongMutation({
+        userToken: token ?? undefined,
         userId: user._id,
         appleSongId: track.id,
         songName: track.attributes?.name,

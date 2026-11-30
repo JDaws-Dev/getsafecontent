@@ -22,7 +22,7 @@ function OnboardingPage() {
   // Get local SafeTunes user data by email
   const localUser = useQuery(
     api.userSync.getSafeTunesUserByEmail,
-    centralUser?.email ? { email: centralUser.email } : "skip"
+    centralUser?.email ? { email: centralUser.email, userToken: token ?? undefined } : "skip"
   );
 
   // Combine central auth with local user (central is source of truth for subscription)
@@ -91,6 +91,7 @@ function OnboardingPage() {
 
       // Update user in database
       await updateUser({
+        userToken: token ?? undefined,
         userId: currentUser._id,
         appleMusicAuthorized: true,
         appleMusicAuthDate: Date.now(),
@@ -175,6 +176,7 @@ function OnboardingPage() {
 
       // Mark onboarding as completed
       await updateUser({
+        userToken: token ?? undefined,
         userId: currentUser._id,
         onboardingCompleted: true,
       });

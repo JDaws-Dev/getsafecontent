@@ -80,11 +80,17 @@ function ChildDashboard({ onLogout }) {
     let active = true;
     const refresh = async () => {
       try {
+        // A PIN-protected kid must present the session issued when they
+        // entered their PIN (ChildLoginPage); without it the server returns
+        // no pass and the next app simply asks for the PIN.
+        let kidSession;
+        try { kidSession = localStorage.getItem('safetunes_kid_session') || undefined; } catch { /* storage blocked */ }
         const res = await mintKidPass({
           familyCode,
           kidName: kidProfile.name,
           avatar: kidProfile.avatar,
           color: kidProfile.color,
+          kidSession,
         });
         if (active && res?.token) {
           setKidToken(res.token);
@@ -272,6 +278,7 @@ function ChildDashboard({ onLogout }) {
     if (!profile.userId) {
       console.warn('Kid profile missing userId - clearing session');
       localStorage.removeItem('safetunes_kid_profile');
+      localStorage.removeItem('safetunes_kid_session');
       navigate('/child-login');
       return;
     }
@@ -728,8 +735,8 @@ function ChildDashboard({ onLogout }) {
 
   // Fetch parent user settings (for globalHideArtwork)
   const parentUser = useQuery(
-    api.users.getUser,
-    kidProfile?.userId ? { userId: kidProfile.userId } : 'skip'
+    api.users.getFamilySettingsForKid,
+    kidProfile?._id ? { kidProfileId: kidProfile._id } : 'skip'
   );
 
   // Global hide artwork setting from parent
@@ -1131,6 +1138,7 @@ function ChildDashboard({ onLogout }) {
     } else {
       // Fallback: Remove only the kid profile, keep family code so they can switch to another child
       localStorage.removeItem('safetunes_kid_profile');
+      localStorage.removeItem('safetunes_kid_session');
       // In native app, go to app landing page; on web, go to /play
       const isNativeApp = /SafeTunesApp/.test(navigator.userAgent) || window.isInSafeTunesApp;
       navigate(isNativeApp ? '/app' : '/play');
@@ -1952,6 +1960,7 @@ function ChildDashboard({ onLogout }) {
     try {
       await addSongToPlaylistMutation({
         playlistId,
+        kidProfileId: kidProfile._id,
         song: {
           appleSongId: selectedSongForPlaylist.appleSongId || selectedSongForPlaylist.id,
           songName: selectedSongForPlaylist.songName || selectedSongForPlaylist.attributes?.name,
@@ -1995,6 +2004,7 @@ function ChildDashboard({ onLogout }) {
 
       const addedCount = await addSongsToPlaylistMutation({
         playlistId,
+        kidProfileId: kidProfile._id,
         songs,
       });
 
@@ -2011,7 +2021,7 @@ function ChildDashboard({ onLogout }) {
     if (!confirm('Delete this playlist?')) return;
 
     try {
-      await deletePlaylistMutation({ playlistId });
+      await deletePlaylistMutation({ playlistId, kidProfileId: kidProfile._id });
       setSelectedPlaylistView(null);
     } catch (err) {
       console.error('Failed to delete playlist:', err);
@@ -2021,7 +2031,7 @@ function ChildDashboard({ onLogout }) {
 
   const handleRemoveSongFromPlaylist = async (playlistId, appleSongId) => {
     try {
-      await removeSongFromPlaylistMutation({ playlistId, appleSongId });
+      await removeSongFromPlaylistMutation({ playlistId, appleSongId, kidProfileId: kidProfile._id });
       // Update local selectedPlaylistView state to reflect the change immediately
       if (selectedPlaylistView && selectedPlaylistView._id === playlistId) {
         setSelectedPlaylistView(prev => ({
@@ -5226,6 +5236,7 @@ function ChildDashboard({ onLogout }) {
             if (tracks && tracks.length > 0) {
               await storeAlbumTracks({
                 userId: kidProfile.userId,
+                kidProfileId: kidProfile._id,
                 appleAlbumId: album.appleAlbumId,
                 tracks: tracks.map((track, index) => ({
                   appleSongId: track.id,
