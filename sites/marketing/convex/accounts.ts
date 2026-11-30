@@ -18,10 +18,13 @@ const TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days in milliseconds
 // SafeSpark intentionally excluded: it has variable per-turn cost and is
 // sold in the separate "Family + Spark" tier. Any spread of ALL_APPS into
 // entitledApps would accidentally grant free SafeSpark access portfolio-wide.
-const ALL_APPS = ["safetunes", "safetube", "safereads", "safestudy"] as const;
-// Full app universe — includes SafeSpark. Use for validators that need to
-// accept safespark as a valid value, NOT for spread defaults.
-const ALL_APPS_WITH_SPARK = [...ALL_APPS, "safespark"] as const;
+// Since 2026-11-25 the plan is these three only: SafeReads is retired (see
+// src/lib/retiredApps.ts), so new trials, coupons and grants leave it out.
+// To bring SafeReads back, add "safereads" here again.
+const ALL_APPS = ["safetunes", "safetube", "safestudy"] as const;
+// Full app universe — includes the retired SafeReads and SafeSpark. Use for
+// validators that must accept them as valid values, NOT for spread defaults.
+const ALL_APPS_WITH_SPARK = [...ALL_APPS, "safereads", "safespark"] as const;
 
 type AppType = (typeof ALL_APPS_WITH_SPARK)[number];
 type SubscriptionStatus =
