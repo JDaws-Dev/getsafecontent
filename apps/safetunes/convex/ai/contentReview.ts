@@ -6,6 +6,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 // Main action to review content with AI (with caching)
 export const reviewContent = action({
   args: {
+    userToken: v.optional(v.string()),
     appleTrackId: v.optional(v.string()),
     appleAlbumId: v.optional(v.string()),
     reviewType: v.string(), // "song" | "album"
@@ -18,6 +19,7 @@ export const reviewContent = action({
   // Explicit return type: this action calls functions in its own module, and
   // without it TS reports a circular 'any' (TS7022) — same as familySync.pull.
   handler: async (ctx, args): Promise<{ review: Record<string, unknown>; fromCache: boolean; cacheHitCount: number }> => {
+    await ctx.runMutation(internal.ai.aiGate.aiGate, { userToken: args.userToken, billable: false });
     // CHECK CACHE FIRST (explicit type breaks the api<->module type cycle)
     const cached: Doc<"contentReviewCache"> | null = await ctx.runQuery(api.ai.contentReview.getCachedReview, {
       reviewType: args.reviewType,
@@ -46,6 +48,7 @@ export const reviewContent = action({
     }
 
     console.log(`[AI Content Review] Cache miss. Reviewing ${args.trackName || args.albumName}...`);
+    await ctx.runMutation(internal.ai.aiGate.aiGate, { userToken: args.userToken, billable: true });
 
     // NO CACHE - NEED LYRICS
     if (!args.lyrics) {
@@ -561,6 +564,7 @@ export const saveAlbumOverviewToCache = internalMutation({
 // Album Overview Review - reviews album as a whole without individual lyrics
 export const reviewAlbumOverview = action({
   args: {
+    userToken: v.optional(v.string()),
     appleAlbumId: v.string(),
     albumName: v.string(),
     artistName: v.string(),
@@ -572,6 +576,7 @@ export const reviewAlbumOverview = action({
     })),
   },
   handler: async (ctx, args) => {
+    await ctx.runMutation(internal.ai.aiGate.aiGate, { userToken: args.userToken, billable: false });
     // Check cache first
     const cached = await ctx.runQuery(internal.ai.contentReview.getCachedAlbumOverview, {
       appleAlbumId: args.appleAlbumId,
@@ -595,6 +600,7 @@ export const reviewAlbumOverview = action({
     }
 
     console.log(`[Album Overview] Cache MISS for ${args.albumName} - calling OpenAI`);
+    await ctx.runMutation(internal.ai.aiGate.aiGate, { userToken: args.userToken, billable: true });
 
     const openAiApiKey = process.env.OPENAI_API_KEY;
     if (!openAiApiKey) {

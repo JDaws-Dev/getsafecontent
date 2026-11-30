@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { useAiAction } from '../../hooks/useAiAction';
 import { X, Play, Pause, Check, Shield, Sparkles, AlertTriangle, CheckCircle, Loader2, FileText, ChevronRight, Music, Info } from 'lucide-react';
 
 // Import shared components from AlbumInspector
@@ -24,7 +25,7 @@ function LyricsInspector({ isOpen, onClose, track }) {
   const [error, setError] = useState('');
 
   // AI Actions
-  const reviewContentAction = useAction(api.ai.contentReview.reviewContent);
+  const reviewContentAction = useAiAction(api.ai.contentReview.reviewContent);
   const fetchLyricsAction = useAction(api.ai.lyrics.fetchLyrics);
 
   // Auto-fetch lyrics when panel opens
@@ -509,7 +510,7 @@ function PlaylistInspector({ isOpen, onClose, playlist, tracks, kidProfiles, onA
   const [trackReviews, setTrackReviews] = useState({});
 
   // AI Action - reuse album overview action (works for any track list)
-  const reviewPlaylistOverviewAction = useAction(api.ai.contentReview.reviewAlbumOverview);
+  const reviewPlaylistOverviewAction = useAiAction(api.ai.contentReview.reviewAlbumOverview);
 
   // Initialize with all tracks selected and reset AI state
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { useAiAction } from '../../hooks/useAiAction';
 import { useToast } from '../common/Toast';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -33,7 +34,7 @@ function PreApprovalManager({ user }) {
   const removePreApproval = useMutation(api.preApprovedContent.removePreApproval);
 
   // AI Actions
-  const getAiRecommendations = useAction(api.ai.recommendations.getAiRecommendations);
+  const getAiRecommendations = useAiAction(api.ai.recommendations.getAiRecommendations);
 
   // Artist form states
   const [artistName, setArtistName] = useState('');

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { useAiAction } from '../../hooks/useAiAction';
 import { X, Play, Pause, Check, Shield, Sparkles, AlertTriangle, CheckCircle, Loader2, FileText, ChevronRight, Info } from 'lucide-react';
 import musicKitService from '../../config/musickit';
 
@@ -149,7 +150,7 @@ function LyricsInspector({ isOpen, onClose, track, albumId, flaggedLines = [] })
   const [showHighlightedLyrics, setShowHighlightedLyrics] = useState(false);
 
   // AI Actions (same as ContentReviewModal)
-  const reviewContentAction = useAction(api.ai.contentReview.reviewContent);
+  const reviewContentAction = useAiAction(api.ai.contentReview.reviewContent);
   const fetchLyricsAction = useAction(api.ai.lyrics.fetchLyrics);
 
   // Auto-fetch lyrics when panel opens
@@ -935,7 +936,7 @@ function AlbumInspector({ isOpen, onClose, album, kidProfiles, onAddSongs, useMo
   }, [isOpen, album, startDestination]);
 
   // Album Overview AI Action (same as AlbumOverviewModal)
-  const reviewAlbumOverviewAction = useAction(api.ai.contentReview.reviewAlbumOverview);
+  const reviewAlbumOverviewAction = useAiAction(api.ai.contentReview.reviewAlbumOverview);
 
   // Use mock data if requested or if no album provided
   const displayAlbum = useMockData ? MOCK_ALBUM : album;

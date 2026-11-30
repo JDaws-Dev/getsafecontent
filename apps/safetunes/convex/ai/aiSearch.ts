@@ -19,9 +19,11 @@ function generateSearchHash(query: string): string {
 // Returns structured search suggestions with Apple Music search terms
 export const aiMusicSearch = action({
   args: {
+    userToken: v.optional(v.string()),
     query: v.string(), // Natural language query like "kid friendly pop hits from the 2000s"
   },
   handler: async (ctx, args) => {
+    await ctx.runMutation(internal.ai.aiGate.aiGate, { userToken: args.userToken, billable: false });
     const queryHash = generateSearchHash(args.query);
 
     // Check cache first
@@ -45,6 +47,7 @@ export const aiMusicSearch = action({
     }
 
     console.log("[AI Search] Cache miss. Calling OpenAI API...");
+    await ctx.runMutation(internal.ai.aiGate.aiGate, { userToken: args.userToken, billable: true });
 
     const openAiApiKey = process.env.OPENAI_API_KEY;
     if (!openAiApiKey) {

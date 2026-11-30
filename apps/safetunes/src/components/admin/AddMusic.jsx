@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { useAiAction } from '../../hooks/useAiAction';
 import { COLORS } from '../../constants/avatars';
 import musicKitService from '../../config/musickit';
 import ContentReviewModal from './ContentReviewModal';
@@ -818,7 +819,7 @@ export default function AddMusic({ user }) {
   const { showToast } = useToast();
 
   // AI Search action
-  const aiMusicSearch = useAction(api.ai.aiSearch.aiMusicSearch);
+  const aiMusicSearch = useAiAction(api.ai.aiSearch.aiMusicSearch);
 
   // Get kid profiles
   const kidProfiles = useQuery(api.kidProfiles.getKidProfiles, user ? { userId: user._id, userToken: token ?? undefined } : 'skip') || [];

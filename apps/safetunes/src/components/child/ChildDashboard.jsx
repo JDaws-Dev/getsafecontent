@@ -351,7 +351,6 @@ function ChildDashboard({ onLogout }) {
   // Mutations - declare before effects that use them
   const createAlbumRequest = useMutation(api.albumRequests.createAlbumRequest);
   const createSongRequest = useMutation(api.songRequests.createSongRequest);
-  const reviewAlbumOverviewAction = useAction(api.ai.contentReview.reviewAlbumOverview);
   const createPlaylistMutation = useMutation(api.playlists.createPlaylist);
   const addSongToPlaylistMutation = useMutation(api.playlists.addSongToPlaylist);
   const addSongsToPlaylistMutation = useMutation(api.playlists.addSongsToPlaylist);
@@ -5156,14 +5155,12 @@ function ChildDashboard({ onLogout }) {
         hideArtwork={selectedSongForActions?.hideArtwork || shouldHideCurrentTrackArtwork()}
         playbackSource={selectedSongForActions ? null : playbackContext.source}
         onPlayNext={selectedSongForActions ? () => {
-          // Add song to play next in queue
-          showToast('Added to play next', 'success');
+          handleAddToQueue(selectedSongForActions, true);
           setShowSongActionsModal(false);
           setSelectedSongForActions(null);
         } : undefined}
         onAddToQueue={selectedSongForActions ? () => {
-          // Add song to end of queue
-          showToast('Added to queue', 'success');
+          handleAddToQueue(selectedSongForActions, false);
           setShowSongActionsModal(false);
           setSelectedSongForActions(null);
         } : undefined}

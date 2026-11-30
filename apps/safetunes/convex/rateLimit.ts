@@ -28,6 +28,11 @@ export const RATE_LIMITS = {
     maxAttempts: 30,
     windowMs: 60 * 1000, // 1 minute
   },
+  // Paid OpenAI calls (cache misses only) per parent account.
+  ai: {
+    maxAttempts: 100,
+    windowMs: 60 * 60 * 1000, // 1 hour
+  },
 } as const;
 
 type RateLimitAction = keyof typeof RATE_LIMITS;

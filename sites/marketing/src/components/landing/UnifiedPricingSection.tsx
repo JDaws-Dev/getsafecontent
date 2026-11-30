@@ -30,7 +30,7 @@ export default function UnifiedPricingSection() {
 
   return (
     <section id="pricing" className="relative">
-      <div className="bg-cream pt-12 sm:pt-16 pb-32 sm:pb-48">
+      <div className="bg-cream pt-12 sm:pt-16 pb-16 sm:pb-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-10 sm:mb-12">
             <h2 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl">

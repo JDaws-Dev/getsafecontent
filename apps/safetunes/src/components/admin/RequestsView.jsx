@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { useAiAction } from '../../hooks/useAiAction';
 import { AVATAR_ICONS, COLORS } from '../../constants/avatars';
 import musicKitService from '../../config/musickit';
 import { useToast } from '../common/Toast';
@@ -93,7 +94,7 @@ function LyricsInspector({ isOpen, onClose, track, albumId, flaggedLines = [] })
   const [error, setError] = useState('');
   const [showHighlightedLyrics, setShowHighlightedLyrics] = useState(false);
 
-  const reviewContentAction = useAction(api.ai.contentReview.reviewContent);
+  const reviewContentAction = useAiAction(api.ai.contentReview.reviewContent);
   const fetchLyricsAction = useAction(api.ai.lyrics.fetchLyrics);
 
   // Auto-fetch lyrics when panel opens
@@ -503,7 +504,7 @@ function RequestInspectorModal({
   const [approving, setApproving] = useState(false);
   const [showDenySheet, setShowDenySheet] = useState(false);
 
-  const reviewAlbumOverviewAction = useAction(api.ai.contentReview.reviewAlbumOverview);
+  const reviewAlbumOverviewAction = useAiAction(api.ai.contentReview.reviewAlbumOverview);
 
   // Listen to playback time updates
   useEffect(() => {

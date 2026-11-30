@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { useAiAction } from '../../hooks/useAiAction';
 
 function AlbumOverviewModal({ isOpen, onClose, albumData }) {
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const reviewAlbumOverviewAction = useAction(api.ai.contentReview.reviewAlbumOverview);
+  const reviewAlbumOverviewAction = useAiAction(api.ai.contentReview.reviewAlbumOverview);
 
   const handleReview = async () => {
     if (!albumData) return;

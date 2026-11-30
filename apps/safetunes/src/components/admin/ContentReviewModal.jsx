@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { useAiAction } from '../../hooks/useAiAction';
 
 function ContentReviewModal({ isOpen, onClose, content, onApprove, onDeny }) {
   const [lyrics, setLyrics] = useState('');
@@ -13,7 +14,7 @@ function ContentReviewModal({ isOpen, onClose, content, onApprove, onDeny }) {
   const [showLyricsModal, setShowLyricsModal] = useState(false);
 
   // Actions
-  const reviewContentAction = useAction(api.ai.contentReview.reviewContent);
+  const reviewContentAction = useAiAction(api.ai.contentReview.reviewContent);
   const fetchLyricsAction = useAction(api.ai.lyrics.fetchLyrics);
 
   // Check if there's a cached review when modal opens

@@ -31,12 +31,14 @@ function generateQueryHash(params: {
 // Main action to get AI recommendations (with caching)
 export const getAiRecommendations = action({
   args: {
+    userToken: v.optional(v.string()),
     kidAge: v.optional(v.number()),
     musicPreferences: v.string(),
     targetGenres: v.optional(v.array(v.string())),
     restrictions: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await ctx.runMutation(internal.ai.aiGate.aiGate, { userToken: args.userToken, billable: false });
     // CHECK CACHE FIRST
     const queryHash = generateQueryHash(args);
     const cached = await ctx.runQuery(internal.ai.recommendations.getCachedRecommendation, {
@@ -57,6 +59,7 @@ export const getAiRecommendations = action({
     }
 
     console.log("[AI Recommendations] Cache miss. Calling OpenAI API...");
+    await ctx.runMutation(internal.ai.aiGate.aiGate, { userToken: args.userToken, billable: true });
 
     // NO CACHE - CALL OPENAI
     const openAiApiKey = process.env.OPENAI_API_KEY;

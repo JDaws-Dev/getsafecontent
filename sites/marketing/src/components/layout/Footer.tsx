@@ -22,8 +22,7 @@ const legalLinks = [
 export default function Footer() {
   return (
     <footer className="bg-[#1a1a2e] text-white">
-      {/* Extra padding at top to allow for overlapping pricing section */}
-      <div className="pt-32 sm:pt-40">
+      <div className="pt-14 sm:pt-16">
         <div className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
           {/* Top area: brand + columns */}
           <div className="grid gap-10 md:grid-cols-12">

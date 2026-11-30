@@ -209,6 +209,16 @@ export default function PlayPage() {
     router.replace(reason ? `${base}${base.includes("?") ? "&" : "?"}bad=1` : base);
   }, [router, solo, soloHref]);
 
+  // "Not you?": a different kid in the same family. Keep the family code, drop
+  // the remembered kid and the kid pass, and reload the app so it shows the
+  // name picker. (Changing the family code itself is the desktop "Change" link.)
+  const [kidEpoch, setKidEpoch] = useState(0);
+  const switchKid = useCallback(() => {
+    try { for (const k of KID_SESSION_KEYS) localStorage.removeItem(k); } catch { /* ignore */ }
+    savePass(null);
+    setKidEpoch((n) => n + 1);
+  }, []);
+
   // Messages from the app inside the tab (same origin only).
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -246,7 +256,8 @@ export default function PlayPage() {
     if (!active || active.comingSoon || !code) return "";
     const fresh = freshPass();
     return `${active.path}?fc=${encodeURIComponent(code)}&embed=1${fresh ? `&kt=${encodeURIComponent(fresh)}` : ""}`;
-  }, [active, code]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, code, kidEpoch]);
 
   if (!ready) return <div className="min-h-screen bg-cream" />;
 
@@ -287,7 +298,7 @@ export default function PlayPage() {
     // (viewport-fit=cover in layout.tsx). Apps inside the frame can't see the
     // insets, so the door keeps them clear of the notch and home bar.
     <div className="h-[100dvh] bg-cream flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-      <Header code={code} onForget={() => forget()} slim={solo} />
+      <Header code={code} onSwitchKid={switchKid} onForget={() => forget()} slim={solo} />
       {!solo && <nav ref={tabsRef} className="shrink-0 bg-white border-b border-navy/10 px-2 sm:px-6 flex items-stretch sm:justify-center gap-1 sm:gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Apps">
         {APPS.map((a) => {
           const on = active?.slug === a.slug;
@@ -338,7 +349,7 @@ export default function PlayPage() {
         </main>
       ) : active ? (
         <iframe
-          key={`${active.slug}-${code}`}
+          key={`${active.slug}-${code}-${kidEpoch}`}
           title={`${active.app} for kids`}
           src={frameSrc}
           className="flex-1 w-full border-0 bg-cream"
@@ -367,14 +378,14 @@ export default function PlayPage() {
   );
 }
 
-function Header({ code, onForget, slim }: { code?: string; onForget?: () => void; slim?: boolean }) {
+function Header({ code, onForget, onSwitchKid, slim }: { code?: string; onForget?: () => void; onSwitchKid?: () => void; slim?: boolean }) {
   // No "Parents" link here: a home-screen app has no back button, so a kid who
   // tapped it would be stranded on the parent sign-in page.
   if (slim) {
     if (!code) return null;
     return (
       <header className="h-9 shrink-0 bg-white border-b border-navy/10 px-3 flex items-center justify-end gap-3 text-xs">
-        <button onClick={onForget} className="min-h-[36px] px-1 text-navy/45 hover:text-navy font-semibold">Not you?</button>
+        <button onClick={onSwitchKid} className="min-h-[36px] px-1 text-navy/45 hover:text-navy font-semibold">Not you?</button>
       </header>
     );
   }
@@ -389,9 +400,10 @@ function Header({ code, onForget, slim }: { code?: string; onForget?: () => void
             {/* Desktop: the family pill. Phone: just "Not you?" — kids don't need the code. */}
             <span className="hidden sm:inline-flex items-center gap-2 rounded-full border border-navy/10 bg-cream px-3 py-1.5 text-navy/70">
               Family <span className="font-mono font-bold tracking-widest text-navy">{code}</span>
-              <button onClick={onForget} className="text-navy/50 hover:text-navy font-semibold">Not you?</button>
+              <button onClick={onSwitchKid} className="text-navy/50 hover:text-navy font-semibold">Not you?</button>
+              <button onClick={onForget} className="text-navy/40 hover:text-navy font-semibold">Change</button>
             </span>
-            <button onClick={onForget} className="sm:hidden min-h-[44px] rounded-full border border-navy/10 bg-cream px-4 text-navy/60 hover:text-navy font-semibold">
+            <button onClick={onSwitchKid} className="sm:hidden min-h-[44px] rounded-full border border-navy/10 bg-cream px-4 text-navy/60 hover:text-navy font-semibold">
               Not you?
             </button>
           </>
