@@ -1,26 +1,38 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { convexAuthNextjsToken } from "@convex-dev/auth/nextjs/server";
+import { fetchQuery } from "convex/nextjs";
+import { api } from "../../../../../convex/_generated/api";
 
 const CONVEX_SITE_URL = process.env.NEXT_PUBLIC_CONVEX_URL?.replace(".cloud", ".site");
 const ADMIN_KEY = process.env.ADMIN_API_KEY || process.env.ADMIN_KEY;
 
 /**
- * Generate JWT for OAuth User
+ * Generate the app login (parent JWT) for the parent who is signed in here.
  *
- * POST /api/oauth/generate-token
- * Body: { email: string }
+ * POST /api/oauth/generate-token (no body needed)
  *
- * This is called by the /oauth page after a user authenticates via Google OAuth.
- * It forwards the request to the Convex backend to generate a JWT.
+ * Called by the /oauth page and AppSessionBridge after the parent signs in on
+ * getsafefamily.com. The email comes ONLY from the signed-in session: an email
+ * in the request body is ignored. Before 2026-11-29 the body's email was
+ * trusted, so anyone could get a parent login for any email address.
  */
-export async function POST(request: NextRequest) {
+export async function POST() {
   try {
-    const body = await request.json();
-    const { email } = body;
+    let email: string | null = null;
+    try {
+      const token = await convexAuthNextjsToken();
+      if (token) {
+        const user = await fetchQuery(api.accounts.getCurrentUser, {}, { token });
+        if (user?.email) email = String(user.email).trim().toLowerCase();
+      }
+    } catch {
+      /* no session */
+    }
 
-    if (!email || typeof email !== "string") {
+    if (!email) {
       return NextResponse.json(
-        { success: false, error: "Email is required" },
-        { status: 400 }
+        { success: false, error: "Please sign in again." },
+        { status: 401 }
       );
     }
 

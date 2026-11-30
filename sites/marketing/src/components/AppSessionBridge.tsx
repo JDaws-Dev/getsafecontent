@@ -38,7 +38,7 @@ export function AppSessionBridge() {
         const res = await fetch("/api/oauth/generate-token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email }),
+          body: "{}",
         });
         const result = await res.json();
         if (result?.success && result.token) {

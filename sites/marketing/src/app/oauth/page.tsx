@@ -66,7 +66,7 @@ export default function OAuthPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email: currentUser.email }),
+        body: "{}",
       });
 
       const result = await response.json();
