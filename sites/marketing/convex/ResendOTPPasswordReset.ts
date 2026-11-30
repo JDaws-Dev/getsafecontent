@@ -6,12 +6,14 @@ import { Resend } from "resend";
  * Generate a random 6-digit OTP code
  */
 function generateOTP(): string {
-  const digits = "0123456789";
-  let otp = "";
-  for (let i = 0; i < 6; i++) {
-    otp += digits.charAt(Math.floor(Math.random() * digits.length));
-  }
-  return otp;
+  // Crypto-random, unbiased: reject values in the top partial range so every
+  // 6-digit code is equally likely. (Was Math.random, which is predictable.)
+  const limit = Math.floor(0x100000000 / 1_000_000) * 1_000_000;
+  const buf = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(buf);
+  } while (buf[0] >= limit);
+  return String(buf[0] % 1_000_000).padStart(6, "0");
 }
 
 /**

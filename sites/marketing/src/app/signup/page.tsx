@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useCallback, Suspense, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useRef, Suspense, useEffect } from "react";
 import Link from "next/link";
 import { HubHeader, UmbrellaMark } from "@/components/brand/Brand";
-import { useConvexAuth } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
 import { useAuthActions } from "@convex-dev/auth/react";
 import AccountForm, { type AccountFormData, type AppSelection } from "@/components/signup/AccountForm";
 import {
@@ -27,22 +27,28 @@ import {
  * When UNIFIED AUTH is ENABLED:
  * 1. User submits email + password + name
  * 2. We call /api/auth/signup to create centralUser with password hash
- * 3a. Lifetime code: call /api/promo-signup to provision all apps -> success page
- * 3b. Regular: redirect to Stripe checkout -> webhook provisions apps via /provisionUser
+ *    (card-free 7-day trial), then sign in with that password so the
+ *    parent arrives signed in (fallback: /login?returnTo=/dashboard/family
+ *    with the email prefilled)
+ * 3a. Promo code entered: sign in with the new password, then call
+ *     /api/promo-signup, which checks the code on the server against the
+ *     signed-in account -> /success?promo=true (or the trial page if the
+ *     code doesn't work)
+ * 3b. No code: -> /success?trial=true
  *
- * When UNIFIED AUTH is DISABLED (default/legacy):
+ * Google: Convex Auth creates the account with the same 7-day card-free trial
+ * (convex/auth.ts afterUserCreatedOrUpdated) and the parent lands on
+ * /dashboard/family. Checkout happens only when they choose to subscribe
+ * from /account.
+ *
+ * When UNIFIED AUTH is DISABLED (legacy):
  * 1. User submits email + password + name
- * 2a. Lifetime code: call /api/promo-signup -> success page
- * 2b. Regular: redirect directly to Stripe checkout -> webhook uses /setSubscriptionStatus
+ * 2. Promo code: create the account, sign in, /api/promo-signup (as above)
+ * 3. Otherwise: redirect directly to Stripe checkout
  */
 
-// Hardcoded lifetime codes (must match AccountForm and Convex validation)
-const LIFETIME_CODES = ["DAWSFRIEND", "DEWITT"];
-
-// Check if a code is a valid lifetime code (client-side check)
-function isLifetimeCode(code: string): boolean {
-  return LIFETIME_CODES.includes(code.trim().toUpperCase());
-}
+// Promo codes are checked ONLY on the server (/api/promo-signup against the
+// couponCodes table). The browser never holds the list of valid codes.
 
 // Loading fallback for Suspense
 function SignupLoading() {
@@ -103,8 +109,6 @@ function clearSignupState() {
 
 // Inner component (kept inside Suspense)
 function SignupContent() {
-  const router = useRouter();
-
   // Convex Auth hooks for Google OAuth
   const { isAuthenticated, isLoading: isAuthLoading } = useConvexAuth();
   const { signIn } = useAuthActions();
@@ -138,77 +142,120 @@ function SignupContent() {
   // Track if we've already processed OAuth return to prevent double-submission
   const [oauthProcessed, setOauthProcessed] = useState(false);
 
-  // Create a Stripe checkout session for an authenticated user and redirect to
-  // it. Email is resolved server-side from the session, so this works for any
-  // logged-in user — including a returning customer with an expired trial who
-  // just clicked "Subscribe". Centralizes the fetch/redirect/error handling so
-  // the OAuth-return effect and the already-authenticated path stay in sync.
-  const proceedToCheckout = useCallback(
-    async (opts: { couponCode?: string } = {}) => {
-      setIsLoading(true);
-      setError("");
+  // Handle OAuth callback - when user returns authenticated after Google OAuth.
+  // The account already has its card-free 7-day trial (convex/auth.ts), so
+  // go straight to the family dashboard. No checkout here: subscribing is a
+  // choice the parent makes later from /account.
+  useEffect(() => {
+    if (isAuthLoading || oauthProcessed) return;
+    if (isAuthenticated && loadSignupState()) {
+      setOauthProcessed(true);
+      clearSignupState();
+      window.location.href = "/dashboard/family";
+    }
+  }, [isAuthenticated, isAuthLoading, oauthProcessed]);
+
+  // After an email signup we sign the parent in with the password they just
+  // typed, so they land on the dashboard already signed in. A promo code also
+  // needs that session (the server takes the email from it, never from the
+  // form). We continue only once the session is for THAT email (not some
+  // earlier account signed in on this browser).
+  const [pendingSignIn, setPendingSignIn] = useState<{
+    email: string;
+    code: string | null;
+    newAccount: boolean;
+  } | null>(null);
+  const currentUser = useQuery(api.accounts.getCurrentUser, isAuthenticated ? {} : "skip");
+  const continueStarted = useRef(false);
+
+  // Sign-in didn't work: the account exists, so send them to log in with
+  // the email filled in, landing on the family dashboard afterwards.
+  const goToLogin = (email: string) => {
+    const params = new URLSearchParams({ returnTo: "/dashboard/family", email });
+    window.location.href = `/login?${params.toString()}`;
+  };
+
+  useEffect(() => {
+    if (!pendingSignIn || continueStarted.current) return;
+    if (!isAuthenticated || currentUser?.email?.toLowerCase() !== pendingSignIn.email) return;
+    continueStarted.current = true;
+    const { email, code, newAccount } = pendingSignIn;
+
+    // Plain trial signup: signed in, on to the welcome page -> dashboard.
+    if (!code) {
+      window.location.href = `/success?trial=true&email=${encodeURIComponent(email)}`;
+      return;
+    }
+
+    (async () => {
       try {
-        const response = await fetch("/api/checkout", {
+        const response = await fetch("/api/promo-signup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...(opts.couponCode ? { couponCode: opts.couponCode } : {}),
-            // The server decides the plan and price; email is retrieved from
-            // the authenticated session by the checkout API.
-          }),
+          body: JSON.stringify({ promoCode: code }),
         });
-        if (!response.ok) {
-          let errorMessage = "Failed to create checkout session";
-          try {
-            const text = await response.text();
-            if (text) {
-              const errorData = JSON.parse(text);
-              errorMessage = errorData.error || errorMessage;
-            }
-          } catch {
-            // Ignore parse errors
-          }
-          throw new Error(errorMessage);
+        const result = await response.json().catch(() => ({}));
+        if (response.ok) {
+          window.location.href = "/success?promo=true";
+          return;
         }
-        const { url } = await response.json();
-        if (url) {
-          window.location.href = url;
-        } else {
-          throw new Error("No checkout URL returned");
+        if (newAccount) {
+          // The account exists with its free trial; the code just didn't apply.
+          window.location.href = "/success?trial=true&code=invalid";
+          return;
         }
-      } catch (err) {
-        console.error("[SignupPage] Checkout error:", err);
-        setError(
-          err instanceof Error ? err.message : "Failed to start checkout. Please try again."
-        );
-        setIsLoading(false);
+        setError(result.error || "That code didn't work.");
+      } catch {
+        if (newAccount) {
+          window.location.href = "/success?trial=true&code=invalid";
+          return;
+        }
+        setError("We couldn't check the code. Please try again.");
       }
-    },
-    []
-  );
+      continueStarted.current = false;
+      setPendingSignIn(null);
+      setIsLoading(false);
+    })();
+  }, [pendingSignIn, isAuthenticated, currentUser]);
 
-  // Handle OAuth callback - when user returns authenticated after Google OAuth
+  // Give up if signing in never completes.
   useEffect(() => {
-    // Wait for auth state to settle
-    if (isAuthLoading || oauthProcessed) return;
-
-    // Check if user is authenticated AND we have saved signup state (indicating OAuth return)
-    if (isAuthenticated) {
-      const savedState = loadSignupState();
-
-      if (savedState) {
-        console.log("[SignupPage] OAuth return detected, proceeding to checkout");
-        setOauthProcessed(true);
-
-        // Clear the saved state
-        clearSignupState();
-
-        // For OAuth users, we skip the central user creation (Convex Auth already
-        // created it) and go directly to Stripe checkout.
-        void proceedToCheckout({ couponCode: savedState.couponCode });
+    if (!pendingSignIn) return;
+    const t = setTimeout(() => {
+      if (continueStarted.current) return;
+      const { email, newAccount } = pendingSignIn;
+      if (newAccount) {
+        goToLogin(email);
+        return;
       }
+      setPendingSignIn(null);
+      setIsLoading(false);
+      setError("We couldn't sign you in to apply the code. Check your password and try again.");
+    }, 30000);
+    return () => clearTimeout(t);
+  }, [pendingSignIn]);
+
+  const startSignIn = (email: string, password: string, code: string | null, newAccount: boolean) => {
+    const normalizedEmail = email.toLowerCase().trim();
+    try {
+      localStorage.setItem("safefamily_remembered_email", normalizedEmail);
+    } catch {
+      /* storage blocked */
     }
-  }, [isAuthenticated, isAuthLoading, oauthProcessed, proceedToCheckout]);
+    setPendingSignIn({ email: normalizedEmail, code: code ? code.trim().toUpperCase() : null, newAccount });
+    // Don't await: the promise can hang across the auth websocket reconnect
+    // (same as /login). The effect above continues once the session lands.
+    signIn("password", { email: normalizedEmail, password, flow: "signIn" }).catch((err: unknown) => {
+      console.error("[SignupPage] Sign-in after signup failed:", err);
+      if (newAccount) {
+        goToLogin(normalizedEmail);
+        return;
+      }
+      setPendingSignIn(null);
+      setIsLoading(false);
+      setError("This email is already registered and that password didn't match. Please log in instead.");
+    });
+  };
 
   // The plan's apps, as the AccountForm's chip list.
   const appSelection: AppSelection = {
@@ -222,21 +269,18 @@ function SignupContent() {
   const handleSubmit = async (data: AccountFormData) => {
     setIsLoading(true);
     setError("");
+    // A stale Google-return marker must not hijack this email signup.
+    clearSignupState();
 
-    // Determine if we need to create a central user account
-    // We MUST create a central user if:
-    // 1. Unified auth is enabled (for all signups), OR
-    // 2. User has a lifetime promo code (so they can login to apps)
-    const hasLifetimeCode = data.couponCode && isLifetimeCode(data.couponCode);
-    const needsCentralUser = unifiedAuthEnabled || hasLifetimeCode;
+    // Any code is tried against the server; the browser can't tell which are valid.
+    const promoCode = data.couponCode?.trim() || "";
+    const hasPromoCode = promoCode.length > 0;
+    // We MUST create a central user if unified auth is on, or a code was
+    // entered (redeeming needs a signed-in account).
+    const needsCentralUser = unifiedAuthEnabled || hasPromoCode;
 
     if (needsCentralUser) {
       try {
-        const reason = hasLifetimeCode
-          ? "lifetime promo code (required for app login)"
-          : "unified auth enabled";
-        console.log(`[SignupPage] Creating central user account - ${reason}...`);
-
         const signupResponse = await fetch("/api/auth/signup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -250,23 +294,24 @@ function SignupContent() {
         const signupResult = await signupResponse.json();
 
         if (!signupResponse.ok) {
-          // User already exists — they're upgrading from trial, skip to checkout
           if (signupResult.code === "USER_EXISTS" || signupResponse.status === 409) {
+            if (hasPromoCode) {
+              // Existing account + code: sign in with their password, then redeem.
+              startSignIn(data.email, data.password, promoCode, false);
+              return;
+            }
+            // User already exists — they're upgrading from trial, skip to checkout
             console.log("[SignupPage] User exists — proceeding to Stripe checkout for upgrade");
             // Fall through to Stripe checkout below
           } else {
             throw new Error(signupResult.error || "Failed to create account");
           }
         } else {
-          console.log("[SignupPage] Central user created successfully:", signupResult.email);
-          // New account — skip Stripe and start the card-less free trial.
-          // (There is no yearly plan any more, so the old "yearly must go
-          // to checkout" exception from 94628501 is gone.)
-          if (!hasLifetimeCode) {
-            console.log("[SignupPage] Account created with trial — skipping Stripe checkout");
-            window.location.href = `/success?trial=true&email=${encodeURIComponent(data.email)}`;
-            return;
-          }
+          // New account (card-less free trial): sign in with the password
+          // just typed, then /success -> /dashboard/family (or redeem the
+          // code first). Falls back to /login with the email prefilled.
+          startSignIn(data.email, data.password, hasPromoCode ? promoCode : null, true);
+          return;
         }
       } catch (err) {
         console.error("[SignupPage] Account creation error:", err);
@@ -278,41 +323,6 @@ function SignupContent() {
       }
     } else {
       console.log("[SignupPage] Unified auth disabled - using legacy flow (direct to checkout)");
-    }
-
-    // Handle lifetime promo code flow
-    if (hasLifetimeCode) {
-      try {
-        console.log("[SignupPage] Detected lifetime code, provisioning lifetime access...");
-
-        // Call promo-signup API to provision lifetime access to all apps
-        const response = await fetch("/api/promo-signup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: data.email,
-            promoCode: data.couponCode!.trim().toUpperCase(),
-          }),
-        });
-
-        const result = await response.json();
-
-        if (!response.ok) {
-          throw new Error(result.error || "Failed to apply promo code");
-        }
-
-        console.log("[SignupPage] Promo signup success:", result);
-
-        // Redirect to success page (use window.location for reliable redirect)
-        window.location.href = "/success?promo=true";
-      } catch (err) {
-        console.error("[SignupPage] Promo signup error:", err);
-        setError(
-          err instanceof Error ? err.message : "Failed to apply promo code. Please try again."
-        );
-        setIsLoading(false);
-      }
-      return;
     }
 
     // Regular Stripe checkout flow
@@ -327,7 +337,6 @@ function SignupContent() {
         body: JSON.stringify({
           email: data.email,
           name: data.name,
-          couponCode: data.couponCode,
         }),
       });
 
@@ -366,36 +375,26 @@ function SignupContent() {
     }
   };
 
-  // Handle Google sign-in with Convex Auth
+  // Handle Google sign-in with Convex Auth. Same card-free 7-day trial as
+  // email signup; the parent lands on the family dashboard.
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
     setError("");
 
     try {
-      // Returning user who is ALREADY signed in (e.g., an expired trial clicking
-      // "Subscribe"): do NOT bounce them through Google again. Re-running OAuth
-      // when already authenticated doesn't change the auth state, so the
-      // OAuth-return effect never re-fires and the user is stranded on the
-      // start-trial page, unable to pay. Go straight to Stripe checkout using
-      // their existing session. (This was the getsafefamily.com subscribe-loop.)
+      // Already signed in (e.g. came back to /signup): nothing to create.
       if (isAuthenticated) {
-        console.log("[SignupPage] Already authenticated — going straight to checkout");
         setOauthProcessed(true);
         clearSignupState();
-        await proceedToCheckout();
+        window.location.href = "/dashboard/family";
         return;
       }
 
-      // Save current signup state to localStorage before OAuth redirect
-      // so the return trip knows to continue to checkout.
-      // Note: promo codes not supported with Google OAuth (user must complete email flow)
+      // Marks the return trip from Google as a signup (see the effect above).
+      // Promo codes aren't taken with Google: the form's code box is for the
+      // email path.
       saveSignupState({});
 
-      console.log("[SignupPage] Starting Google OAuth");
-
-      // Redirect to Google OAuth via Convex Auth
-      // After successful auth, user will be redirected back to /signup
-      // The useEffect below will detect the authenticated state and proceed to checkout
       await signIn("google", { redirectTo: "/signup" });
     } catch (err) {
       console.error("[SignupPage] Google signin error:", err);
@@ -431,7 +430,6 @@ function SignupContent() {
             error={error}
             isLoading={isLoading}
             showPromoCode={true}
-            lifetimeCodes={LIFETIME_CODES}
           />
         </div>
       </main>

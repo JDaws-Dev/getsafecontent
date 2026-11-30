@@ -82,7 +82,12 @@ function SuccessContent() {
     fetchSession();
   }, [sessionId, isPromoSignup]);
 
-  // Auto-redirect to onboarding after a brief success message
+  // Where every new parent goes next. (Was /onboarding?apps=..., whose
+  // SafeStudy step rendered nothing and left new parents stuck.)
+  const NEXT_PATH = "/dashboard/family";
+  const codeDidNotApply = searchParams.get("code") === "invalid";
+
+  // Auto-redirect to the family dashboard after a brief success message
   const [countdown, setCountdown] = useState(5);
   const [shouldRedirect, setShouldRedirect] = useState(true);
 
@@ -92,9 +97,7 @@ function SuccessContent() {
         setCountdown((prev) => {
           if (prev <= 1) {
             clearInterval(timer);
-            // Redirect to onboarding with selected apps
-            const appsParam = sessionData.apps.join(",");
-            router.push(`/onboarding?apps=${appsParam}`);
+            router.push(NEXT_PATH);
             return 0;
           }
           return prev - 1;
@@ -106,10 +109,7 @@ function SuccessContent() {
   }, [loading, sessionData, router, shouldRedirect]);
 
   const handleStartNow = () => {
-    if (sessionData) {
-      const appsParam = sessionData.apps.join(",");
-      router.push(`/onboarding?apps=${appsParam}`);
-    }
+    router.push(NEXT_PATH);
   };
 
   const handleCancelRedirect = () => {
@@ -187,6 +187,17 @@ function SuccessContent() {
                 : "Your subscription is now active. Let's set up your apps so your kids can start using them safely."}
           </p>
 
+          {codeDidNotApply && (
+            <p className="text-sm text-navy/70 bg-white border border-navy/10 rounded-xl p-4 mb-8">
+              Your promo code didn&apos;t apply, so you&apos;re on the free trial.
+              If you think it should have worked, email{" "}
+              <a href="mailto:jeremiah@getsafefamily.com?subject=Promo%20code" className="font-semibold underline">
+                jeremiah@getsafefamily.com
+              </a>
+              .
+            </p>
+          )}
+
           {/* Apps purchased */}
           <div className="bg-white rounded-xl border border-gray-200 p-6 mb-8">
             <h3 className="text-sm font-medium text-navy/60 uppercase tracking-wide mb-4">
@@ -216,14 +227,14 @@ function SuccessContent() {
             onClick={handleStartNow}
             className="w-full px-8 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-xl font-semibold text-lg transition shadow-md flex items-center justify-center gap-2"
           >
-            Start Setup
+            Set up your family
             <ChevronRight className="w-5 h-5" />
           </button>
 
           {/* Auto-redirect notice */}
           {shouldRedirect && countdown > 0 && (
             <p className="text-sm text-navy/50 mt-4">
-              Redirecting to setup in {countdown}...{" "}
+              Taking you to your family dashboard in {countdown}...{" "}
               <button
                 onClick={handleCancelRedirect}
                 className="text-indigo-600 hover:underline"

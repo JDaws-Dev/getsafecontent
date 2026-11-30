@@ -1,6 +1,6 @@
 "use node";
 
-import { action } from "./_generated/server";
+import { internalAction } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 
@@ -78,7 +78,8 @@ async function provisionToApp(
  * Force re-provisions a user to a specific app.
  * Used for admin troubleshooting when normal provisioning failed.
  */
-export const forceProvisionUser = action({
+// INTERNAL ONLY (2026-11-29) — called by the key-gated /forceProvision HTTP route.
+export const forceProvisionUser = internalAction({
   args: {
     email: v.string(),
     app: v.union(
@@ -155,7 +156,8 @@ export const forceProvisionUser = action({
  *
  * Force re-provisions a user to all entitled apps.
  */
-export const forceProvisionAll = action({
+// INTERNAL ONLY (2026-11-29) — called by the key-gated /forceProvision HTTP route.
+export const forceProvisionAll = internalAction({
   args: {
     email: v.string(),
     adminKey: v.string(),

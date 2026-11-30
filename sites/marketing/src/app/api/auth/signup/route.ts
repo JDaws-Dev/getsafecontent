@@ -114,6 +114,12 @@ export async function POST(req: Request) {
       }
     }
 
+    // The plan's apps. SafeReads is retired (src/lib/retiredApps.ts): it is
+    // never granted or provisioned for a new account, even if a client asks.
+    const PLAN_APPS = ["safetunes", "safetube", "safestudy"];
+    const picked = (selectedApps as string[] | undefined)?.filter((a) => PLAN_APPS.includes(a)) ?? [];
+    const appsToProvision = picked.length > 0 ? picked : PLAN_APPS;
+
     // Hash password using Scrypt (same as Convex Auth)
     const passwordHash = await hashPassword(password);
 
@@ -130,7 +136,7 @@ export async function POST(req: Request) {
         email: normalizedEmail,
         passwordHash,
         name: name?.trim() || undefined,
-        selectedApps: selectedApps || ["safetunes", "safetube", "safereads", "safestudy"],
+        selectedApps: appsToProvision,
       }),
     });
 
@@ -171,7 +177,6 @@ export async function POST(req: Request) {
       safestudy: "https://strong-scorpion-227.convex.site",
     };
 
-    const appsToProvision = selectedApps || ["safetunes", "safetube", "safereads", "safestudy"];
     const provisionResults: Record<string, string> = {};
     let sharedFamilyCode: string | null = null;
 

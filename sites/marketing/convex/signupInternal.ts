@@ -1,6 +1,7 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery, mutation } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { claimLifetimeCode } from "./lifetimeCodes";
 
 /**
  * Internal Signup Mutations
@@ -15,9 +16,11 @@ import { internal } from "./_generated/api";
 
 // Constants
 const TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-const ALL_APPS = ["safetunes", "safetube", "safereads", "safestudy"] as const;
+// The plan's apps since 2026-11-25. SafeReads is retired (src/lib/retiredApps.ts),
+// so new trials and grants leave it out; validators below still accept it.
+const ALL_APPS = ["safetunes", "safetube", "safestudy"] as const;
 
-type AppType = (typeof ALL_APPS)[number];
+type AppType = (typeof ALL_APPS)[number] | "safereads";
 type SubscriptionStatus =
   | "trial"
   | "active"
@@ -110,44 +113,19 @@ export const createUserWithPassword = internalMutation({
 
     // Determine initial subscription status and entitled apps
     let subscriptionStatus: SubscriptionStatus = "trial";
-    let entitledApps: AppType[] = args.selectedApps ?? [...ALL_APPS];
+    // Retired SafeReads is never granted to a new account, whatever was sent.
+    const pickedApps = (args.selectedApps ?? []).filter((a) => a !== "safereads");
+    let entitledApps: AppType[] = pickedApps.length > 0 ? pickedApps : [...ALL_APPS];
     let couponRedeemedAt: number | undefined;
 
-    // Handle coupon code if provided
+    // Handle coupon code if provided. Checked only against the couponCodes
+    // table (lifetimeCodes.ts), which also enforces the usage cap.
     if (args.couponCode) {
-      const code = args.couponCode.toUpperCase().trim();
-
-      // Check database for coupon
-      const coupon = await ctx.db
-        .query("couponCodes")
-        .withIndex("by_code", (q) => q.eq("code", code))
-        .first();
-
-      if (coupon && coupon.active) {
-        // Check expiry
-        if (!coupon.expiresAt || coupon.expiresAt > now) {
-          // Check usage limit
-          if (!coupon.usageLimit || coupon.usageCount < coupon.usageLimit) {
-            if (coupon.type === "lifetime") {
-              subscriptionStatus = "lifetime";
-              entitledApps = (coupon.grantedApps ?? [...ALL_APPS]) as AppType[];
-              couponRedeemedAt = now;
-
-              // Increment usage count
-              await ctx.db.patch(coupon._id, {
-                usageCount: coupon.usageCount + 1,
-              });
-            }
-          }
-        }
-      } else {
-        // Fallback to hardcoded lifetime codes
-        const HARDCODED_LIFETIME_CODES = ["DAWSFRIEND", "DEWITT"];
-        if (HARDCODED_LIFETIME_CODES.includes(code)) {
-          subscriptionStatus = "lifetime";
-          entitledApps = [...ALL_APPS] as AppType[];
-          couponRedeemedAt = now;
-        }
+      const claim = await claimLifetimeCode(ctx, args.couponCode);
+      if (claim.ok) {
+        subscriptionStatus = "lifetime";
+        entitledApps = claim.grantedApps as AppType[];
+        couponRedeemedAt = now;
       }
     }
 
@@ -585,7 +563,10 @@ export const grantAllApps = internalMutation({
  *
  * Used to onboard early adopter Stripe customers to the central auth system.
  */
-export const ensureUserWithAllApps = mutation({
+// INTERNAL ONLY — was a public mutation with no auth: anyone could create an
+// account with any status (incl. "lifetime") or re-grant all apps to any email.
+// No callers in src/ or convex/.
+export const ensureUserWithAllApps = internalMutation({
   args: {
     email: v.string(),
     name: v.optional(v.string()),

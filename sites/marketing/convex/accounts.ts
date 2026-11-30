@@ -3,6 +3,7 @@ import { internalMutation, internalQuery, mutation, query } from "./_generated/s
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { getAuthUserId } from "./auth";
+import { claimLifetimeCode, normalizeCode, peekLifetimeCode } from "./lifetimeCodes";
 
 /**
  * Central Accounts API
@@ -273,7 +274,9 @@ export const getCurrentUser = query({
  *
  * Returns the account details for a given user ID.
  */
-export const getAccount = query({
+// INTERNAL ONLY — was a public query with no auth that returned any account's
+// Stripe customer/subscription ids by userId. No callers in src/ or convex/.
+export const getAccount = internalQuery({
   args: {
     userId: v.id("users"),
   },
@@ -917,7 +920,11 @@ export const prepareSubscriptionChange = internalMutation({
  * Called after the Stripe API update succeeds.
  * Updates the user's entitled apps in our database.
  */
-export const confirmSubscriptionChange = mutation({
+// INTERNAL ONLY — as a public mutation it let any signed-in parent set their
+// own entitledApps to anything (incl. safespark) with no payment. Its only
+// caller, /api/subscription/update-apps, now returns 410 (one plan), so
+// nothing calls it.
+export const confirmSubscriptionChange = internalMutation({
   args: {
     userId: v.id("users"),
     newApps: v.array(appValidator),
@@ -927,13 +934,6 @@ export const confirmSubscriptionChange = mutation({
   handler: async (ctx, args) => {
     const { userId, newApps, newPriceId, priceChanged } = args;
     const now = Date.now();
-
-    // Authorization: a caller may only change their OWN subscription. The
-    // /api/subscription/update-apps route forwards the Convex Auth token.
-    const callerId = await getAuthUserId(ctx);
-    if (!callerId || callerId !== userId) {
-      throw new Error("Not authorized");
-    }
 
     const user = await ctx.db.get(userId);
     if (!user) {
@@ -1060,148 +1060,77 @@ export const grantLifetimeAccess = internalMutation({
 });
 
 /**
- * Validate a coupon code
+ * Validate a coupon code (read-only; nothing is consumed).
  *
- * Checks if a coupon code is valid and returns its details.
- * Used by the signup page to validate codes before form submission.
+ * Codes are checked ONLY against the couponCodes table (see lifetimeCodes.ts);
+ * the browser never holds the list.
  */
 export const validateCouponCode = internalQuery({
   args: {
     code: v.string(),
   },
   handler: async (ctx, args) => {
-    const code = args.code.trim().toUpperCase();
-
-    if (!code) {
-      return { valid: false, reason: "Code is required" };
-    }
-
-    // Check database first
-    const coupon = await ctx.db
-      .query("couponCodes")
-      .withIndex("by_code", (q) => q.eq("code", code))
-      .first();
-
-    if (coupon) {
-      const now = Date.now();
-
-      if (!coupon.active) {
-        return { valid: false, reason: "This code is no longer active" };
-      }
-
-      if (coupon.expiresAt && coupon.expiresAt < now) {
-        return { valid: false, reason: "This code has expired" };
-      }
-
-      if (coupon.usageLimit && coupon.usageCount >= coupon.usageLimit) {
-        return { valid: false, reason: "This code has reached its usage limit" };
-      }
-
-      return {
-        valid: true,
-        type: coupon.type,
-        grantedApps: coupon.grantedApps ?? [...ALL_APPS],
-      };
-    }
-
-    // Fallback to hardcoded lifetime codes (for backwards compatibility)
-    const HARDCODED_LIFETIME_CODES = ["DAWSFRIEND", "DEWITT"];
-    if (HARDCODED_LIFETIME_CODES.includes(code)) {
-      return {
-        valid: true,
-        type: "lifetime" as const,
-        grantedApps: [...ALL_APPS],
-      };
-    }
-
-    return { valid: false, reason: "Invalid code" };
+    const result = await peekLifetimeCode(ctx, args.code);
+    if (!result.ok) return { valid: false, reason: result.reason };
+    return { valid: true, type: "lifetime" as const, grantedApps: result.grantedApps };
   },
 });
 
 /**
- * Apply a lifetime coupon code to the current user
+ * Redeem a lifetime code for one parent.
  *
- * Called after user signs up with a valid lifetime code.
- * Updates their status from trial to lifetime and grants access to all apps.
+ * INTERNAL ONLY. The single caller is the key-gated POST /redeemLifetimeCode
+ * HTTP route, which the hub's /api/promo-signup calls with the email taken
+ * from the parent's signed-in session (never from the request body).
+ * Validation and the usage count happen in one mutation, so the cap holds.
+ * Grants only the live apps (SafeTunes, SafeTube, SafeStudy).
  */
 export const applyLifetimeCode = internalMutation({
   args: {
+    email: v.string(),
     couponCode: v.string(),
   },
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) {
-      throw new Error("Not authenticated");
-    }
-
-    const user = await ctx.db.get(userId);
+    const email = args.email.toLowerCase().trim();
+    const user = await ctx.db
+      .query("users")
+      .withIndex("email", (q) => q.eq("email", email))
+      .first();
     if (!user) {
-      throw new Error("User not found");
+      return { success: false as const, reason: "Account not found." };
     }
 
-    const code = args.couponCode.trim().toUpperCase();
+    const code = normalizeCode(args.couponCode);
     const now = Date.now();
 
-    // Validate the coupon code
-    let isValidLifetimeCode = false;
-    let grantedApps: AppType[] = [...ALL_APPS];
-
-    // Check database first
-    const coupon = await ctx.db
-      .query("couponCodes")
-      .withIndex("by_code", (q) => q.eq("code", code))
-      .first();
-
-    if (coupon) {
-      if (!coupon.active) {
-        throw new Error("This code is no longer active");
-      }
-
-      if (coupon.expiresAt && coupon.expiresAt < now) {
-        throw new Error("This code has expired");
-      }
-
-      if (coupon.usageLimit && coupon.usageCount >= coupon.usageLimit) {
-        throw new Error("This code has reached its usage limit");
-      }
-
-      if (coupon.type === "lifetime") {
-        isValidLifetimeCode = true;
-        grantedApps = (coupon.grantedApps ?? [...ALL_APPS]) as AppType[];
-
-        // Increment usage count
-        await ctx.db.patch(coupon._id, {
-          usageCount: coupon.usageCount + 1,
-        });
-      }
-    } else {
-      // Fallback to hardcoded lifetime codes
-      const HARDCODED_LIFETIME_CODES = ["DAWSFRIEND", "DEWITT"];
-      if (HARDCODED_LIFETIME_CODES.includes(code)) {
-        isValidLifetimeCode = true;
-        grantedApps = [...ALL_APPS] as AppType[];
-      }
+    // Already lifetime: don't burn another use of the code.
+    if (user.subscriptionStatus === "lifetime") {
+      return {
+        success: true as const,
+        alreadyLifetime: true,
+        subscriptionStatus: "lifetime" as const,
+        entitledApps: user.entitledApps ?? [],
+      };
     }
 
-    if (!isValidLifetimeCode) {
-      throw new Error("Invalid or non-lifetime coupon code");
+    const claim = await claimLifetimeCode(ctx, code);
+    if (!claim.ok) {
+      return { success: false as const, reason: claim.reason };
     }
+    const grantedApps = claim.grantedApps as AppType[];
 
-    // Update user to lifetime status
-    await ctx.db.patch(userId, {
+    await ctx.db.patch(user._id, {
       subscriptionStatus: "lifetime",
       entitledApps: grantedApps,
       couponCode: code,
       couponRedeemedAt: now,
-      // Clear trial fields since they're now lifetime
       trialStartedAt: undefined,
       trialExpiresAt: undefined,
     });
 
-    // Log the event
     await ctx.db.insert("subscriptionEvents", {
-      userId,
-      email: user.email ?? "unknown",
+      userId: user._id,
+      email,
       eventType: "coupon.applied",
       eventData: JSON.stringify({
         code,
@@ -1213,8 +1142,9 @@ export const applyLifetimeCode = internalMutation({
     });
 
     return {
-      success: true,
-      subscriptionStatus: "lifetime",
+      success: true as const,
+      alreadyLifetime: false,
+      subscriptionStatus: "lifetime" as const,
       entitledApps: grantedApps,
     };
   },

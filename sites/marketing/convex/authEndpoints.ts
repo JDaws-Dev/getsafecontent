@@ -14,7 +14,12 @@ const JWT_EXPIRY_SECONDS = 7 * 24 * 60 * 60; // 7 days
 const JWT_ALGORITHM = "HS256";
 
 // Simple in-memory rate limiting for auth endpoints
-// Tracks attempts per IP address
+// Tracks attempts per IP address.
+// WEAK, best effort only (noted 2026-11-29): the IP is the first entry of
+// x-forwarded-for, which the caller can set to anything, and the Map lives in
+// one isolate, so it isn't shared across concurrent requests. Real limits for
+// password reset are in the database (passwordReset.ts: per-email request
+// cap, 5 wrong guesses per code). /login has no per-email limit yet.
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
 const RATE_LIMIT_MAX_REQUESTS = 10; // 10 requests per minute per IP
@@ -433,12 +438,14 @@ export const verifyToken = httpAction(async (ctx, request): Promise<Response> =>
  * Generate a random 6-digit OTP code
  */
 function generateOTP(): string {
-  const digits = "0123456789";
-  let otp = "";
-  for (let i = 0; i < 6; i++) {
-    otp += digits.charAt(Math.floor(Math.random() * digits.length));
-  }
-  return otp;
+  // Crypto-random, unbiased: reject values in the top partial range so every
+  // 6-digit code is equally likely. (Was Math.random, which is predictable.)
+  const limit = Math.floor(0x100000000 / 1_000_000) * 1_000_000;
+  const buf = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(buf);
+  } while (buf[0] >= limit);
+  return String(buf[0] % 1_000_000).padStart(6, "0");
 }
 
 /**
@@ -521,6 +528,23 @@ export const requestPasswordReset = httpAction(async (ctx, request): Promise<Res
   const normalizedEmail = email.toLowerCase().trim();
 
   try {
+    // Per-email cap, stored in the database (holds across isolates and can't
+    // be dodged by changing IP). Same generic answer when over the cap, so
+    // it doesn't reveal whether the account exists.
+    const quota = await ctx.runMutation(internal.passwordReset.noteResetRequest, {
+      email: normalizedEmail,
+    });
+    if (!quota.allowed) {
+      console.warn(`[requestPasswordReset] Per-email hourly cap reached`);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: "If an account exists with this email, a password reset code has been sent.",
+        }),
+        { status: 200, headers }
+      );
+    }
+
     // Check if user exists
     console.log(`[requestPasswordReset] Looking up: ${normalizedEmail}`);
     const credentials = await ctx.runQuery(
@@ -580,7 +604,8 @@ export const requestPasswordReset = httpAction(async (ctx, request): Promise<Res
     }
 
     // Store the new token (include flag if this is for completing signup)
-    console.log(`[requestPasswordReset] Creating new token: ${otp}`);
+    // Never log the code itself: logs are readable by anyone with dashboard access.
+    console.log(`[requestPasswordReset] Creating new token`);
     let createResult;
     try {
       createResult = await ctx.runMutation(internal.passwordReset.createToken, {

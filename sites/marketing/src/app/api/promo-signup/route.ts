@@ -1,22 +1,25 @@
 import { NextResponse } from "next/server";
+import { convexAuthNextjsToken } from "@convex-dev/auth/nextjs/server";
+import { fetchQuery } from "convex/nextjs";
+import { api } from "../../../../convex/_generated/api";
+import { checkRateLimit } from "@/lib/ratelimit";
 
 /**
- * Promo Signup API
+ * Promo (lifetime code) redemption.
  *
- * Handles promo code signups that grant lifetime access.
+ * SECURITY (2026-11-29): this used to take ANY email from the request body,
+ * check the code against a list hardcoded in the browser bundle, and grant
+ * lifetime to that email on every app, with no sign-in and no usage limit.
+ * Now:
+ *   - the parent must be signed in; the email comes ONLY from the session
+ *     (any email in the body is ignored),
+ *   - the code is validated on the server against the couponCodes table
+ *     (active, expiry, usage limit) and one use is consumed atomically, via
+ *     the key-gated Convex route /redeemLifetimeCode (convex/lifetimeCodes.ts),
+ *   - only the live apps are granted: SafeTunes, SafeTube, SafeStudy.
  *
- * UNIFIED AUTH FLOW:
- * 1. Get user's passwordHash from centralUsers (via /getCentralUser)
- * 2. Call /provisionUser on each app with the hash
- *
- * This creates BOTH user records AND authAccounts entries,
- * allowing users to login immediately with their password.
- *
- * POST: Provision lifetime access for a new user with valid promo code
+ * POST body: { promoCode: string }
  */
-
-// Valid lifetime promo codes (must match signup page)
-const LIFETIME_CODES = ["DAWSFRIEND", "DEWITT"];
 
 // Admin key for authenticating with app admin endpoints
 const ADMIN_KEY = process.env.ADMIN_API_KEY;
@@ -28,14 +31,14 @@ if (!ADMIN_KEY) {
 // Marketing endpoint (the CENTRAL auth hub)
 const CENTRAL_AUTH_ENDPOINT = "https://adamant-crow-705.convex.site";
 
-// App admin endpoint URLs
-type AppName = "safetunes" | "safetube" | "safereads" | "safestudy";
-const ALL_APPS: AppName[] = ["safetunes", "safetube", "safereads", "safestudy"];
+// App admin endpoint URLs. Only the live apps (SafeReads/SafeSpark are
+// retired, src/lib/retiredApps.ts).
+type AppName = "safetunes" | "safetube" | "safestudy";
+const ALL_APPS: AppName[] = ["safetunes", "safetube", "safestudy"];
 
 const APP_ENDPOINTS: Record<AppName, string> = {
   safetunes: "https://formal-chihuahua-623.convex.site",
   safetube: "https://rightful-rabbit-333.convex.site",
-  safereads: "https://exuberant-puffin-838.convex.site",
   safestudy: "https://strong-scorpion-227.convex.site",
 };
 
@@ -160,121 +163,93 @@ async function provisionApp(
 
 export async function POST(req: Request) {
   try {
-    // Parse request body
+    try {
+      const rateLimitResult = await checkRateLimit("signup", req);
+      if ("status" in rateLimitResult) return rateLimitResult;
+    } catch (rateLimitError) {
+      console.error("[Promo Signup] Rate limit check failed:", rateLimitError);
+    }
+
+    // 1. Who is asking: the signed-in session, never the body.
+    const token = await convexAuthNextjsToken();
+    if (!token) {
+      return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+    }
+    const currentUser = await fetchQuery(api.accounts.getCurrentUser, {}, { token }).catch(() => null);
+    const email = currentUser?.email?.toLowerCase().trim();
+    if (!email) {
+      return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+    }
+
     const body = await req.json().catch(() => ({}));
-    const { email, promoCode } = body;
-
-    // Validate required fields
-    if (!email || typeof email !== "string") {
-      return NextResponse.json(
-        { error: "Email is required" },
-        { status: 400 }
-      );
+    const promoCode = typeof body?.promoCode === "string" ? body.promoCode.trim().toUpperCase() : "";
+    if (!promoCode || promoCode.length > 64) {
+      return NextResponse.json({ error: "Promo code is required" }, { status: 400 });
     }
 
-    if (!promoCode || typeof promoCode !== "string") {
-      return NextResponse.json(
-        { error: "Promo code is required" },
-        { status: 400 }
-      );
+    if (!ADMIN_KEY) {
+      return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
     }
 
-    // Validate promo code
-    const normalizedCode = promoCode.trim().toUpperCase();
-    if (!LIFETIME_CODES.includes(normalizedCode)) {
-      return NextResponse.json(
-        { error: "Invalid promo code" },
-        { status: 400 }
-      );
-    }
-
-    console.log(`[Promo Signup] Processing lifetime access for ${email} with code ${normalizedCode}`);
-
-    // Step 1: Get the central user to retrieve their passwordHash
-    // The user should have been created via /api/auth/signup before this call
-    const centralUser = await getCentralUser(email);
-
-    if (!centralUser.exists) {
-      console.error(`[Promo Signup] Central user not found for ${email}:`, centralUser.error);
-      return NextResponse.json(
-        {
-          error: "Account not found. Please sign up first.",
-          details: centralUser.error,
-        },
-        { status: 404 }
-      );
-    }
-
-    if (!centralUser.passwordHash) {
-      console.error(`[Promo Signup] No passwordHash for ${email}`);
-      return NextResponse.json(
-        { error: "Account setup incomplete. Please contact support." },
-        { status: 500 }
-      );
-    }
-
-    console.log(`[Promo Signup] Found central user with passwordHash for ${email}`);
-
-    // Step 2: Update Marketing Central status to "lifetime"
-    if (ADMIN_KEY) {
-      const encodedEmail = encodeURIComponent(email.toLowerCase());
-      const encodedKey = encodeURIComponent(ADMIN_KEY);
-      try {
-        await fetchWithTimeout(
-          `${CENTRAL_AUTH_ENDPOINT}/grantLifetime?email=${encodedEmail}&key=${encodedKey}&apps=${ALL_APPS.join(",")}`
+    // 2. Validate + consume the code on the server (couponCodes table).
+    let redeem: { success?: boolean; reason?: string; error?: string; alreadyLifetime?: boolean };
+    try {
+      const res = await fetchWithTimeout(`${CENTRAL_AUTH_ENDPOINT}/redeemLifetimeCode`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-key": ADMIN_KEY },
+        body: JSON.stringify({ email, code: promoCode }),
+      });
+      redeem = await res.json().catch(() => ({}));
+      if (!res.ok || !redeem.success) {
+        return NextResponse.json(
+          { error: redeem.reason || "That code isn't valid." },
+          { status: res.status === 401 || res.status >= 500 ? 500 : 400 }
         );
-        console.log(`[Promo Signup] Marketing Central updated to lifetime for ${email}`);
-      } catch (err) {
-        console.error(`[Promo Signup] Failed to update Marketing Central for ${email}:`, err);
       }
+    } catch (err) {
+      console.error("[Promo Signup] Redeem call failed:", err);
+      return NextResponse.json({ error: "Couldn't check the code. Please try again." }, { status: 500 });
     }
 
-    // Step 3: Provision lifetime access to all apps with the passwordHash
-    // First app generates family code, rest reuse it for a unified kid login experience
+    console.log(`[Promo Signup] Lifetime code redeemed for ${email}`);
+
+    // 3. Push lifetime to each live app. Needs the password hash; Google-only
+    // accounts have none, so their apps pick up the status from the hub at
+    // sign-in instead.
+    const centralUser = await getCentralUser(email);
+    if (!centralUser.exists || !centralUser.passwordHash) {
+      return NextResponse.json({
+        success: true,
+        subscriptionStatus: "lifetime",
+        provisioned: [],
+        failed: [],
+        message: "Lifetime access is on your account.",
+      });
+    }
+
+    // First app generates the family code, the rest reuse it (or the hub's own).
     const results: { app: AppName; success: boolean; familyCode?: string; error?: string }[] = [];
-    let sharedFamilyCode: string | undefined;
+    let sharedFamilyCode: string | undefined = currentUser?.familyCode ?? undefined;
 
     for (const app of ALL_APPS) {
-      const result = await provisionApp(
-        email,
-        centralUser.passwordHash!,
-        centralUser.name,
-        app,
-        sharedFamilyCode
-      );
+      const result = await provisionApp(email, centralUser.passwordHash, centralUser.name, app, sharedFamilyCode);
       results.push({ app, ...result });
-      // Grab family code from first successful provisioning
       if (result.success && result.familyCode && !sharedFamilyCode) {
         sharedFamilyCode = result.familyCode;
-        console.log(`[Promo Signup] Got shared familyCode from ${app}: ${sharedFamilyCode}`);
       }
     }
 
     const failures = results.filter((r) => !r.success);
     const successes = results.filter((r) => r.success);
-
     console.log(`[Promo Signup] Provisioning for ${email}:`, {
-      code: normalizedCode,
-      total: results.length,
       successes: successes.length,
       failures: failures.map((f) => `${f.app}: ${f.error}`),
     });
 
-    if (failures.length > 0 && successes.length === 0) {
-      // All failed
-      return NextResponse.json(
-        {
-          error: "Failed to provision app access. Please contact support.",
-          details: failures.map((f) => `${f.app}: ${f.error}`),
-        },
-        { status: 500 }
-      );
-    }
-
-    // At least partial success
+    // The hub account is already lifetime; app failures can be retried by an
+    // admin (forceProvision), so this is still a success for the parent.
     return NextResponse.json({
       success: true,
-      email,
       subscriptionStatus: "lifetime",
       provisioned: successes.map((s) => s.app),
       failed: failures.map((f) => f.app),

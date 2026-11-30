@@ -35,4 +35,12 @@ crons.daily(
   {}
 );
 
+/** Drop used/expired password-reset codes and old per-email request rows. */
+crons.daily(
+  "password-reset-cleanup",
+  { hourUTC: 9, minuteUTC: 30 },
+  internal.passwordReset.cleanupExpiredTokens,
+  {}
+);
+
 export default crons;

@@ -115,6 +115,8 @@ function AccountPageContent() {
   const [deleteError, setDeleteError] = useState("");
 
   const [portalLoading, setPortalLoading] = useState(false);
+  const [subscribeLoading, setSubscribeLoading] = useState(false);
+  const [subscribeError, setSubscribeError] = useState("");
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -172,6 +174,29 @@ function AccountPageContent() {
     } catch {
       setPortalLoading(false);
     }
+  };
+
+  // Subscribe: the one place checkout starts (signup is card-free). The
+  // checkout API takes the email from the signed-in session.
+  const handleSubscribe = async () => {
+    setSubscribeLoading(true);
+    setSubscribeError("");
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (res.ok && data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      setSubscribeError(data.error || "Couldn't start checkout. Please try again.");
+    } catch {
+      setSubscribeError("Couldn't start checkout. Please try again.");
+    }
+    setSubscribeLoading(false);
   };
 
   // Handle account deletion
@@ -323,13 +348,15 @@ function AccountPageContent() {
                     Upgrade your plan to get access to all Safe Family apps.
                   </p>
                   <div className="flex flex-wrap gap-3">
-                    <Link
-                      href="/signup"
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-navy text-white dark:text-cream rounded-full font-semibold hover:bg-navy-light transition"
+                    <button
+                      type="button"
+                      onClick={handleSubscribe}
+                      disabled={subscribeLoading}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-navy text-white dark:text-cream rounded-full font-semibold hover:bg-navy-light transition disabled:opacity-50"
                     >
                       <Plus className="w-4 h-4" />
-                      Upgrade Plan
-                    </Link>
+                      {subscribeLoading ? "Opening checkout..." : "Upgrade Plan"}
+                    </button>
                     <button
                       onClick={() => router.replace("/account")}
                       className="px-4 py-2 text-gray-600 hover:text-gray-800 transition"
@@ -578,12 +605,17 @@ function AccountPageContent() {
             )}
 
             {(isTrial || isExpired) && (
-              <Link
-                href="/signup"
-                className="inline-flex items-center gap-2 rounded-full bg-navy px-4 py-2 text-sm font-semibold text-white dark:text-cream hover:bg-navy-light"
+              <button
+                type="button"
+                onClick={handleSubscribe}
+                disabled={subscribeLoading}
+                className="inline-flex items-center gap-2 rounded-full bg-navy px-4 py-2 text-sm font-semibold text-white dark:text-cream hover:bg-navy-light disabled:opacity-50"
               >
-                Upgrade Now
-              </Link>
+                {subscribeLoading ? "Opening checkout..." : "Upgrade Now"}
+              </button>
+            )}
+            {subscribeError && (
+              <p role="alert" className="text-sm text-red-600">{subscribeError}</p>
             )}
           </section>
 

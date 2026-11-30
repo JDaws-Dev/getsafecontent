@@ -31,8 +31,6 @@ interface AccountFormProps {
   isLoading?: boolean;
   /** Whether to show promo code field */
   showPromoCode?: boolean;
-  /** Lifetime promo codes that unlock free access */
-  lifetimeCodes?: string[];
   /** Hide the price in the app summary (the unified plan shows it beside the form) */
   hidePrice?: boolean;
   /** Hide the app chips (the signup page shows the plan's apps in its own card) */
@@ -53,7 +51,6 @@ export default function AccountForm({
   error: externalError,
   isLoading = false,
   showPromoCode = true,
-  lifetimeCodes = ["DAWSFRIEND", "DEWITT"],
   hidePrice = false,
   hideAppSummary = false,
 }: AccountFormProps) {
@@ -78,10 +75,9 @@ export default function AccountForm({
   const confirmPasswordInputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
-  // Check if entered coupon is a valid lifetime code
-  const couponTrimmed = formData.couponCode.trim().toUpperCase();
-  const isLifetimeCode = lifetimeCodes.includes(couponTrimmed);
-  const hasInvalidCode = couponTrimmed.length > 0 && !isLifetimeCode;
+  // Promo codes are checked on the server after the account is created; the
+  // form never knows which codes are valid.
+  const hasCode = formData.couponCode.trim().length > 0;
 
   // Get selected app names for display
   const selectedAppNames = Object.entries(selectedApps)
@@ -178,12 +174,10 @@ export default function AccountForm({
       {/* Header */}
       <div className="text-center mb-6">
         <h1 className="text-2xl sm:text-3xl font-bold text-navy mb-2">
-          {isLifetimeCode ? "Get Lifetime Access" : "Start Your Free Trial"}
+          Start Your Free Trial
         </h1>
         <p className="text-navy/60">
-          {isLifetimeCode
-            ? "Your code unlocks free access forever!"
-            : "7 days free. No credit card required."}
+          7 days free. No credit card required.
         </p>
       </div>
 
@@ -470,48 +464,14 @@ export default function AccountForm({
                 name="couponCode"
                 value={formData.couponCode}
                 onChange={handleChange}
-                className={`w-full min-h-[44px] px-4 py-3 border rounded-lg focus:ring-2 focus:ring-peach-start focus:border-transparent text-lg uppercase ${
-                  isLifetimeCode
-                    ? "border-green-500 bg-green-50"
-                    : hasInvalidCode
-                      ? "border-red-300 bg-red-50"
-                      : "border-gray-300"
-                }`}
+                className="w-full min-h-[44px] px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-peach-start focus:border-transparent text-lg uppercase"
                 placeholder="Enter code"
               />
-              {isLifetimeCode && (
-                <div className="mt-2 flex items-center gap-2 text-green-600">
-                  <svg
-                    className="w-5 h-5"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  <span className="font-medium">Lifetime access unlocked!</span>
-                </div>
-              )}
-              {hasInvalidCode && (
-                <div className="mt-2 flex items-center gap-2 text-red-600">
-                  <svg
-                    className="w-5 h-5"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  <span className="text-sm">
-                    Invalid code - you&apos;ll start with a 7-day trial
-                  </span>
-                </div>
+              {hasCode && (
+                <p className="mt-2 text-sm text-navy/60">
+                  We&apos;ll check your code when you create your account. If it
+                  doesn&apos;t work, you&apos;ll still get the 7-day free trial.
+                </p>
               )}
             </div>
           ))}
@@ -520,15 +480,9 @@ export default function AccountForm({
         <button
           type="submit"
           disabled={loading}
-          className={`w-full min-h-[48px] text-white py-4 rounded-xl font-bold text-lg transition disabled:opacity-50 disabled:cursor-not-allowed mt-6 ${
-            isLifetimeCode ? "bg-green-600 hover:bg-green-700" : "btn-peach"
-          }`}
+          className="w-full min-h-[48px] text-white py-4 rounded-xl font-bold text-lg transition disabled:opacity-50 disabled:cursor-not-allowed mt-6 btn-peach"
         >
-          {submitLoading
-            ? "Creating Account..."
-            : isLifetimeCode
-              ? "Get Lifetime Access"
-              : "Start Free Trial"}
+          {submitLoading ? "Creating Account..." : "Start Free Trial"}
         </button>
       </form>
 

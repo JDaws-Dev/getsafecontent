@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { action, internalMutation, mutation } from "./_generated/server";
+import { internalAction, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 
 /**
@@ -268,7 +268,10 @@ export const migrateUser = internalMutation({
  * Call this via the Convex dashboard or CLI:
  * npx convex run migrations:runMigration
  */
-export const runMigration = action({
+// INTERNAL ONLY (2026-11-29): admin-key-as-argument public functions are
+// reachable by anyone holding a leaked key straight from the deployment URL.
+// Callers: the key-gated HTTP routes in http.ts, or `npx convex run`.
+export const runMigration = internalAction({
   args: {
     adminKey: v.string(), // Admin key for authentication
     dryRun: v.optional(v.boolean()), // If true, don't actually create users
@@ -444,7 +447,10 @@ export const runMigration = action({
  *
  * Use this for testing or to migrate individual users.
  */
-export const migrateUserByEmail = mutation({
+// INTERNAL ONLY (2026-11-29): admin-key-as-argument public functions are
+// reachable by anyone holding a leaked key straight from the deployment URL.
+// Callers: the key-gated HTTP routes in http.ts, or `npx convex run`.
+export const migrateUserByEmail = internalMutation({
   args: {
     adminKey: v.string(),
     email: v.string(),
@@ -537,7 +543,10 @@ export const migrateUserByEmail = mutation({
  *
  * Shows all migrated users and their grandfathered status.
  */
-export const getMigrationReport = mutation({
+// INTERNAL ONLY (2026-11-29): admin-key-as-argument public functions are
+// reachable by anyone holding a leaked key straight from the deployment URL.
+// Callers: the key-gated HTTP routes in http.ts, or `npx convex run`.
+export const getMigrationReport = internalMutation({
   args: {
     adminKey: v.string(),
   },

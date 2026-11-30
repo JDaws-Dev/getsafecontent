@@ -219,10 +219,21 @@ export default defineSchema({
     expiresAt: v.number(), // Unix timestamp when token expires
     used: v.boolean(), // Whether token has been used
     createdAt: v.number(),
+    // Wrong guesses against this code. At MAX_CODE_ATTEMPTS the code is dead
+    // (marked used). Optional: older rows have no counter.
+    failedAttempts: v.optional(v.number()),
   })
     .index("by_email", ["email"])
     .index("by_token", ["token"])
     .index("by_email_and_token", ["email", "token"]),
+
+  // One row per password-reset email request, for a per-email cap that holds
+  // across isolates (the in-memory per-IP limit in authEndpoints.ts doesn't).
+  // Rows older than a day are deleted by passwordReset.cleanupExpiredTokens.
+  passwordResetRequests: defineTable({
+    email: v.string(),
+    requestedAt: v.number(),
+  }).index("by_email_time", ["email", "requestedAt"]),
 
   // App-specific data sync tracking - tracks when each app was last synced
   appSyncStatus: defineTable({

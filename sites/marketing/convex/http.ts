@@ -359,6 +359,49 @@ http.route({
 });
 
 /**
+ * Redeem Lifetime Code Endpoint (server-to-server only)
+ *
+ * The hub's /api/promo-signup calls this with the email of the parent's
+ * SIGNED-IN session (never a body email from the browser). The code is
+ * checked against the couponCodes table and one use is consumed, atomically.
+ *
+ * POST /redeemLifetimeCode
+ * Header: x-admin-key: ADMIN_KEY
+ * Body: { email: string, code: string }
+ */
+http.route({
+  path: "/redeemLifetimeCode",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const headers = { "Content-Type": "application/json" };
+    const key = request.headers.get("x-admin-key");
+    const expectedKey = process.env.ADMIN_KEY;
+    if (!expectedKey || key !== expectedKey) {
+      return new Response(JSON.stringify({ success: false, error: "Unauthorized" }), { status: 401, headers });
+    }
+    let body: { email?: unknown; code?: unknown };
+    try {
+      body = await request.json();
+    } catch {
+      return new Response(JSON.stringify({ success: false, error: "Invalid JSON body" }), { status: 400, headers });
+    }
+    if (typeof body.email !== "string" || !body.email || typeof body.code !== "string" || !body.code) {
+      return new Response(JSON.stringify({ success: false, error: "email and code are required" }), { status: 400, headers });
+    }
+    try {
+      const result = await ctx.runMutation(internal.accounts.applyLifetimeCode, {
+        email: body.email,
+        couponCode: body.code,
+      });
+      return new Response(JSON.stringify(result), { status: result.success ? 200 : 400, headers });
+    } catch (error) {
+      console.error("[redeemLifetimeCode] Error:", error);
+      return new Response(JSON.stringify({ success: false, error: "Internal server error" }), { status: 500, headers });
+    }
+  }),
+});
+
+/**
  * Update Subscription Endpoint
  *
  * Called by Stripe webhook or admin to update subscription status.
@@ -824,7 +867,7 @@ http.route({
     }
 
     try {
-      const result = await ctx.runAction(api.migrations.runMigration, {
+      const result = await ctx.runAction(internal.migrations.runMigration, {
         adminKey: key,
         dryRun,
       });
@@ -870,7 +913,7 @@ http.route({
     }
 
     try {
-      const result = await ctx.runMutation(api.migrations.getMigrationReport, {
+      const result = await ctx.runMutation(internal.migrations.getMigrationReport, {
         adminKey: key,
       });
 
@@ -1592,12 +1635,12 @@ http.route({
 
       let result;
       if (app === "all") {
-        result = await ctx.runAction(api.forceProvision.forceProvisionAll, {
+        result = await ctx.runAction(internal.forceProvision.forceProvisionAll, {
           email,
           adminKey: key,
         });
       } else {
-        result = await ctx.runAction(api.forceProvision.forceProvisionUser, {
+        result = await ctx.runAction(internal.forceProvision.forceProvisionUser, {
           email,
           app: app as "safetunes" | "safetube" | "safereads" | "safestudy",
           adminKey: key,

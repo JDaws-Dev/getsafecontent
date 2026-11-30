@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 // The page itself is a client component, so its title lives here.
 export const metadata: Metadata = {
@@ -7,6 +8,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function Layout({ children }: { children: React.ReactNode }) {
-  return children;
+// /onboarding is retired as a destination (2026-11-29): its SafeStudy step
+// rendered nothing (no form, no Continue/Skip), so new parents got stuck.
+// Everyone goes to the family dashboard instead; old links and bookmarks land
+// there too. The onboarding page code is kept (page.tsx), just not reachable.
+// To bring it back, return `children` here again.
+export default function Layout() {
+  redirect("/dashboard/family");
 }

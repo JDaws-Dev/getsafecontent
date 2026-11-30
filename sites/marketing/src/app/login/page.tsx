@@ -40,8 +40,16 @@ export default function LoginPage() {
   }, [isAuthenticated, isPending, postLoginPath]);
 
   // Load remembered email on mount
+  // (?email= from a just-finished signup wins, so it is prefilled.)
   useEffect(() => {
-    const rememberedEmail = localStorage.getItem("safefamily_remembered_email");
+    let rememberedEmail: string | null = null;
+    try {
+      rememberedEmail =
+        new URLSearchParams(window.location.search).get("email") ||
+        localStorage.getItem("safefamily_remembered_email");
+    } catch {
+      /* storage blocked */
+    }
     if (rememberedEmail) {
       setFormData((prev) => ({
         ...prev,
