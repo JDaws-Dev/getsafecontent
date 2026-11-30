@@ -241,7 +241,7 @@ http.route({
     const url = new URL(request.url);
     const email = url.searchParams.get("email");
     const app = url.searchParams.get("app") as "safetunes" | "safetube" | "safereads" | "safestudy" | null;
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
 
     // CORS headers
     const headers = {
@@ -300,7 +300,7 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
     const email = url.searchParams.get("email");
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
     const appsParam = url.searchParams.get("apps"); // Comma-separated list
 
     const headers = {
@@ -505,7 +505,7 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
     const email = url.searchParams.get("email");
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
 
     const headers = {
       "Access-Control-Allow-Origin": "*",
@@ -563,7 +563,7 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
     const format = url.searchParams.get("format") || "json";
 
     const headers = {
@@ -629,7 +629,7 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
 
     const headers = {
       "Access-Control-Allow-Origin": "*",
@@ -691,7 +691,7 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
     const email = url.searchParams.get("email");
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
     const reason = url.searchParams.get("reason") || "Admin deletion";
 
     const headers = {
@@ -849,7 +849,7 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
     const dryRun = url.searchParams.get("dryRun") === "true";
 
     const headers = {
@@ -896,7 +896,7 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
 
     const headers = {
       "Access-Control-Allow-Origin": "*",
@@ -1091,7 +1091,7 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
     const email = url.searchParams.get("email");
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
 
     const headers = {
       "Access-Control-Allow-Origin": "*",
@@ -1259,7 +1259,7 @@ http.route({
 
     // Verify API key from query params
     const url = new URL(request.url);
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
     const expectedKey = process.env.ADMIN_KEY;
 
     if (!expectedKey || key !== expectedKey) {
@@ -1340,7 +1340,7 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
     const email = url.searchParams.get("email");
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
 
     const headers = {
       "Access-Control-Allow-Origin": "*",
@@ -1452,7 +1452,7 @@ http.route({
 
     // Verify API key from query params
     const url = new URL(request.url);
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
     const expectedKey = process.env.ADMIN_KEY;
 
     if (!expectedKey || key !== expectedKey) {
@@ -1527,7 +1527,7 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
     const email = url.searchParams.get("email");
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
 
     const headers = {
       "Access-Control-Allow-Origin": "*",
@@ -1597,7 +1597,7 @@ http.route({
   method: "POST",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
 
     const headers = {
       "Access-Control-Allow-Origin": "*",
@@ -1706,7 +1706,7 @@ http.route({
 
     // Verify API key from query params
     const url = new URL(request.url);
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
     const expectedKey = process.env.ADMIN_KEY;
 
     if (!expectedKey || key !== expectedKey) {
@@ -1832,7 +1832,7 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
 
     const headers = {
       "Access-Control-Allow-Origin": "*",
@@ -1980,7 +1980,7 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
-    const key = url.searchParams.get("key");
+    const key = request.headers.get("x-admin-key") ?? url.searchParams.get("key");
     const email = url.searchParams.get("email");
     const code = url.searchParams.get("code");
 
@@ -2048,7 +2048,7 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
-    if (!screenTimeKeyOk(url.searchParams.get("key"))) {
+    if (!screenTimeKeyOk(request.headers.get("x-admin-key") ?? url.searchParams.get("key"))) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: screenTimeHeaders });
     }
     const familyCode = url.searchParams.get("familyCode");
@@ -2088,7 +2088,7 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
-    if (!screenTimeKeyOk(url.searchParams.get("key"))) {
+    if (!screenTimeKeyOk(request.headers.get("x-admin-key") ?? url.searchParams.get("key"))) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: screenTimeHeaders });
     }
     const familyCode = url.searchParams.get("familyCode");
@@ -2154,7 +2154,7 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
-    if (!screenTimeKeyOk(url.searchParams.get("key"))) {
+    if (!screenTimeKeyOk(request.headers.get("x-admin-key") ?? url.searchParams.get("key"))) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: screenTimeHeaders });
     }
     const familyCode = url.searchParams.get("familyCode");
