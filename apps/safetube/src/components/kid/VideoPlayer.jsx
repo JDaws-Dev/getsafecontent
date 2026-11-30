@@ -82,6 +82,17 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
   const [duration, setDuration] = useState(0);
   const [showControls, setShowControls] = useState(true);
   const controlsTimeoutRef = useRef(null);
+  // Mirrors showControls for event handlers, and remembers whether controls
+  // were already on screen when the current tap began (the outer touchstart
+  // turns them on before the tap's click lands).
+  const showControlsRef = useRef(true);
+  const controlsWereVisibleRef = useRef(true);
+  useEffect(() => { showControlsRef.current = showControls; }, [showControls]);
+  // Progress-bar dragging: while the kid scrubs, the player's own time reports
+  // must not yank the thumb back.
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const scrubbingRef = useRef(false);
+  const scrubTimeRef = useRef(0);
 
   // Watch history mutations
   const recordWatch = useMutation(api.watchHistory.recordWatch);
@@ -337,7 +348,7 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
         if (data.event === 'infoDelivery' && data.info) {
           if (data.info.currentTime !== undefined) {
             lastProgressAtRef.current = Date.now();
-            setCurrentTime(data.info.currentTime);
+            if (!scrubbingRef.current) setCurrentTime(data.info.currentTime);
             // Fallback end detection: if currentTime is within 1.5 seconds of duration, consider video ended
             // This catches cases where YouTube doesn't send the ENDED state
             if (!endTriggeredRef.current && data.info.duration && data.info.duration > 0 &&
@@ -472,22 +483,57 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
     resetControlsTimeout();
   };
 
-  const handleSeek = (e) => {
+  // Progress bar: tap OR drag to seek (pointer events cover mouse, touch and
+  // pen). The thumb follows the finger; the actual seek happens on release so
+  // the iframe isn't flooded with seekTo calls.
+  const timeFromPointer = (e, bar) => {
+    const rect = bar.getBoundingClientRect();
+    if (!rect.width) return 0;
+    const percent = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    return percent * duration;
+  };
+
+  const handleScrubStart = (e) => {
     e.preventDefault();
     e.stopPropagation();
-
     if (!duration || duration <= 0) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* old browsers */ }
+    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    setShowControls(true);
+    scrubbingRef.current = true;
+    setIsScrubbing(true);
+    const t = timeFromPointer(e, e.currentTarget);
+    scrubTimeRef.current = t;
+    setCurrentTime(t);
+  };
 
-    const progressBar = e.currentTarget;
-    const rect = progressBar.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const percent = Math.max(0, Math.min(1, clickX / rect.width));
-    const newTime = percent * duration;
+  const handleScrubMove = (e) => {
+    if (!scrubbingRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const t = timeFromPointer(e, e.currentTarget);
+    scrubTimeRef.current = t;
+    setCurrentTime(t);
+  };
 
+  const handleScrubEnd = (e) => {
+    if (!scrubbingRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* not captured */ }
+    scrubbingRef.current = false;
+    setIsScrubbing(false);
+    const newTime = scrubTimeRef.current;
     sendCommand('seekTo', [newTime, true]);
     setCurrentTime(newTime);
-
     setTimeout(() => sendCommand('playVideo'), 100);
+    resetControlsTimeout();
+  };
+
+  const handleScrubCancel = () => {
+    if (!scrubbingRef.current) return;
+    scrubbingRef.current = false;
+    setIsScrubbing(false);
     resetControlsTimeout();
   };
 
@@ -522,8 +568,19 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
     resetControlsTimeout();
   };
 
+  // A tap on the video while the controls are hidden only brings them back
+  // (it used to pause the video too). Once they're showing, a tap plays/pauses.
+  const handleOverlayPointerDown = () => {
+    controlsWereVisibleRef.current = showControlsRef.current;
+  };
+
   const handleOverlayClick = () => {
     if (hasEnded) return;
+    if (!controlsWereVisibleRef.current) {
+      controlsWereVisibleRef.current = true;
+      resetControlsTimeout();
+      return;
+    }
     togglePlayPause();
   };
 
@@ -598,6 +655,7 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
       <div
         className="absolute inset-0 cursor-pointer"
         style={{ zIndex: 10000 }}
+        onPointerDown={handleOverlayPointerDown}
         onClick={handleOverlayClick}
       />
 
@@ -614,7 +672,7 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
 
       {/* Video title - top */}
       <div
-        className={`absolute top-4 left-20 right-4 transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute top-4 left-20 right-4 transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
         style={{ zIndex: 10001 }}
       >
         <h2 className="text-white font-semibold text-lg line-clamp-1" style={{ textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>{video.title}</h2>
@@ -671,7 +729,7 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
 
       {/* Bottom progress bar */}
       <div
-        className={`absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-300 ${showControls || isScrubbing ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
         style={{ zIndex: 10001 }}
       >
         {/* Time display */}
@@ -682,9 +740,18 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
 
         {/* Progress bar */}
         <div
-          className="h-6 bg-transparent rounded-full cursor-pointer relative flex items-center"
-          onClick={handleSeek}
+          className="h-8 bg-transparent rounded-full cursor-pointer relative flex items-center select-none"
+          onPointerDown={handleScrubStart}
+          onPointerMove={handleScrubMove}
+          onPointerUp={handleScrubEnd}
+          onPointerCancel={handleScrubCancel}
+          onClick={(e) => e.stopPropagation()}
           style={{ touchAction: 'none' }}
+          role="slider"
+          aria-label="Video position"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration || 0)}
+          aria-valuenow={Math.round(currentTime || 0)}
         >
           {/* Track background */}
           <div className="absolute inset-x-0 h-2 bg-white/30 rounded-full pointer-events-none" />
@@ -695,7 +762,7 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
           />
           {/* Scrubber thumb */}
           <div
-            className="absolute top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full shadow-lg pointer-events-none"
+            className={`absolute top-1/2 -translate-y-1/2 bg-white rounded-full shadow-lg pointer-events-none ${isScrubbing ? 'w-5 h-5' : 'w-4 h-4'}`}
             style={{ left: `calc(${progress}% - 8px)` }}
           />
         </div>

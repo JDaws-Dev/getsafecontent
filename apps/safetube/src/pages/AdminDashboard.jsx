@@ -31,7 +31,7 @@ export default function AdminDashboard() {
   // Get local SafeTube user data by email
   const localUser = useQuery(
     api.userSync.getSafeTubeUserByEmail,
-    centralUser?.email ? { email: centralUser.email } : "skip"
+    centralUser?.email && token ? { userToken: token } : "skip"
   );
 
   // Auto-provision: if JWT-authenticated but no local user record, create one
@@ -55,7 +55,7 @@ export default function AdminDashboard() {
       console.log('[AdminDashboard] Local user not found for', centralUser.email, '- auto-provisioning...');
       setProvisionAttempted(true);
       ensureUser({
-        email: centralUser.email,
+        userToken: token ?? undefined,
         name: centralUser.name || centralUser.email.split('@')[0],
       }).then((result) => {
         console.log('[AdminDashboard] Auto-provisioned local user:', result);
@@ -63,7 +63,7 @@ export default function AdminDashboard() {
         console.error('[AdminDashboard] Failed to auto-provision local user:', err);
       });
     }
-  }, [sessionPending, isAuthenticated, centralUser, localUser, provisionAttempted, ensureUser]);
+  }, [sessionPending, isAuthenticated, centralUser, localUser, provisionAttempted, ensureUser, token]);
 
   // Once the local user exists and we hold a verified token, sync the unified
   // family code from the token onto the local row (idempotent, fires once).
@@ -905,6 +905,7 @@ function TrialExpiredScreen({ userData, onLogout }) {
   const [isApplying, setIsApplying] = useState(false);
 
   const syncUser = useMutation(api.users.syncUser);
+  const { token } = useAuth();
 
   // Valid promo codes (checked client-side for instant feedback)
   const validPromoCodes = ['DAWSFRIEND', 'DEWITT'];
@@ -924,7 +925,7 @@ function TrialExpiredScreen({ userData, onLogout }) {
     try {
       // Use syncUser with promo code to upgrade to lifetime
       await syncUser({
-        email: userData.email,
+        userToken: token ?? undefined,
         name: userData.name,
         promoCode: promoCode.trim(),
       });

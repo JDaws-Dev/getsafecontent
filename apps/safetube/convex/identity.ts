@@ -140,3 +140,32 @@ export const syncIdentityFromToken = mutation({
     return { synced: true as const, familyCode: row.familyCode ?? null, changed: false };
   },
 });
+
+/**
+ * Assert every kid profile in `kidProfileIds` exists and belongs to `ownerId`.
+ * Call AFTER requireOwner(ctx, token, ownerId): requireOwner proves who the
+ * caller is, this proves the kids they named are theirs. Without it a signed-in
+ * parent could write content onto another family's kid by passing that kid's id.
+ */
+export async function requireKidsOwnedBy(
+  ctx: { db: Db },
+  ownerId: Id<"users">,
+  kidProfileIds: Id<"kidProfiles">[],
+): Promise<void> {
+  for (const kidProfileId of kidProfileIds) {
+    const profile = await ctx.db.get(kidProfileId);
+    if (!profile || profile.userId !== ownerId) {
+      throw new Error("You don't have access to that.");
+    }
+  }
+}
+
+/**
+ * For ACTIONS (no ctx.db): verify the parent's Marketing JWT and return its
+ * verified email. Throws "Please sign in again." when missing/invalid.
+ */
+export async function requireParentToken(userToken: string | undefined): Promise<{ email: string }> {
+  const verified = await verifyToken(userToken);
+  if (!verified || !verified.email) throw new Error("Please sign in again.");
+  return { email: verified.email };
+}

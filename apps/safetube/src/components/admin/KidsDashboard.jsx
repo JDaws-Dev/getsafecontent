@@ -30,7 +30,7 @@ export default function KidsDashboard({ userId, kidProfiles }) {
   // Get recent watch history for overview
   const recentHistory = useQuery(
     api.watchHistory.getRecentHistory,
-    userId ? { userId, limit: 10 } : 'skip'
+    userId ? { userId, limit: 10, userToken: token ?? undefined } : 'skip'
   );
 
   // Get time limits for all kids (includes watched time today)
@@ -42,7 +42,7 @@ export default function KidsDashboard({ userId, kidProfiles }) {
   // Get blocked searches count for today (for alert badge)
   const todayBlockedCount = useQuery(
     api.blockedSearches.getTodayBlockedCount,
-    userId ? { userId } : 'skip'
+    userId ? { userId, userToken: token ?? undefined } : 'skip'
   );
 
   // Overview section with kid cards

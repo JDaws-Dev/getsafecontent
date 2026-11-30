@@ -514,12 +514,11 @@ export default function KidsManager({ userId, kidProfiles }) {
 
   const createProfile = useMutation(api.kidProfiles.createKidProfile);
   const deleteProfile = useMutation(api.kidProfiles.deleteKidProfile);
-  const { token } = useAuth();
 
   // Get recent watch history
   const recentHistory = useQuery(
     api.watchHistory.getRecentHistory,
-    userId ? { userId, limit: 50 } : 'skip'
+    userId ? { userId, limit: 50, userToken: token ?? undefined } : 'skip'
   );
 
   const allTimeLimits = useQuery(

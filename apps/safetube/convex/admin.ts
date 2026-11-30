@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { requireOwner, resolveTubeIdentity } from "./identity";
 
 // Get all users with kid counts for admin dashboard
 // Internal-only: called solely by the key-gated admin dashboard HTTP action
@@ -314,24 +315,19 @@ export const deleteUserByEmail = internalMutation({
   },
 });
 
-// Delete own account - user-facing mutation for self-service account deletion
+// Delete own account - user-facing mutation for self-service account deletion.
+//
+// Identity comes from the parent's Marketing login token (requireOwner). The
+// old version read ctx.auth.getUserIdentity(), which is always null here
+// (SafeTube has no auth.config.ts — parents sign in centrally), so "Delete
+// account" always failed with "Not authenticated".
 export const deleteOwnAccount = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) {
-      throw new Error("Not authenticated");
-    }
-
-    // Get the user record
-    const user = await ctx.db
-      .query("users")
-      .withIndex("email", (q) => q.eq("email", identity.email))
-      .first();
-
-    if (!user) {
-      throw new Error("User not found");
-    }
+  args: { userToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const me = await resolveTubeIdentity(ctx, args.userToken);
+    if (!me) throw new Error("Please sign in again.");
+    await requireOwner(ctx, args.userToken, me._id, "admin.deleteOwnAccount");
+    const user = me;
 
     // Delete all kid profiles and their associated data
     const kidProfiles = await ctx.db
@@ -414,6 +410,31 @@ export const deleteOwnAccount = mutation({
         await ctx.db.delete(v._id);
         deletedVideos++;
       }
+
+      // Rows the old version missed, so nothing about the kid outlives them.
+      const blocked = await ctx.db
+        .query("blockedSearches")
+        .withIndex("by_kid", (q) => q.eq("kidProfileId", kid._id))
+        .collect();
+      for (const b of blocked) await ctx.db.delete(b._id);
+
+      const failures = await ctx.db
+        .query("playbackFailures")
+        .withIndex("by_kid_day", (q) => q.eq("kidProfileId", kid._id))
+        .collect();
+      for (const f of failures) await ctx.db.delete(f._id);
+
+      const screenCache = await ctx.db
+        .query("sharedScreenTimeCache")
+        .withIndex("by_kid_day", (q) => q.eq("kidProfileId", kid._id))
+        .collect();
+      for (const c of screenCache) await ctx.db.delete(c._id);
+
+      const strayPlaylistVideos = await ctx.db
+        .query("kidPlaylistVideos")
+        .withIndex("by_kid", (q) => q.eq("kidProfileId", kid._id))
+        .collect();
+      for (const pv of strayPlaylistVideos) await ctx.db.delete(pv._id);
 
       await ctx.db.delete(kid._id);
       deletedKids++;

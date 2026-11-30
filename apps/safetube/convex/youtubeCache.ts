@@ -1,6 +1,7 @@
 import { v } from "convex/values";
-import { action, internalMutation, internalQuery, query } from "./_generated/server";
+import { action, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { requireParentToken } from "./identity";
 
 // Cache TTLs in milliseconds
 const SIX_HOURS = 6 * 60 * 60 * 1000;
@@ -215,8 +216,11 @@ export const searchChannelsCached = action({
     query: v.string(),
     maxResults: v.optional(v.number()),
     forceRefresh: v.optional(v.boolean()),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Parent-only: these spend the YouTube API quota (a search is 100 units).
+    await requireParentToken(args.userToken);
     const maxResults = args.maxResults || 20;
     const apiKey = process.env.YOUTUBE_API_KEY;
 
@@ -308,8 +312,11 @@ export const searchVideosCached = action({
     forceRefresh: v.optional(v.boolean()),
     videoDuration: v.optional(v.string()), // 'short' (<4min), 'medium' (4-20min), 'long' (>20min)
     channelId: v.optional(v.string()), // Filter results to specific channel
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Parent-only: these spend the YouTube API quota (a search is 100 units).
+    await requireParentToken(args.userToken);
     const maxResults = args.maxResults || 50; // Increased default from 20 to 50 for better results
     const apiKey = process.env.YOUTUBE_API_KEY;
 
@@ -428,8 +435,11 @@ export const getChannelVideosCached = action({
     channelId: v.string(),
     maxVideos: v.optional(v.number()),
     forceRefresh: v.optional(v.boolean()),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Parent-only: these spend the YouTube API quota (a search is 100 units).
+    await requireParentToken(args.userToken);
     const maxVideos = args.maxVideos || 500;
     const apiKey = process.env.YOUTUBE_API_KEY;
 
@@ -562,9 +572,9 @@ export const getChannelVideosCached = action({
 });
 
 /**
- * Public query to get cache statistics
+ * Cache statistics. Internal-only (no client callers).
  */
-export const getCacheStats = query({
+export const getCacheStats = internalQuery({
   handler: async (ctx) => {
     const allCache = await ctx.db.query("youtubeSearchCache").collect();
     const now = Date.now();

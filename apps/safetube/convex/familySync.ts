@@ -30,7 +30,8 @@ const CENTRAL_URL =
 const APP = "safetube";
 // Bump when `apply` starts writing something new, so every family re-applies
 // once even though the hub bundle hasn't changed. 2 = kid names follow the hub.
-const FAMILY_SYNC_CODE_VERSION = 2;
+// 3 = hub allowed hours (bedtime) + timezone.
+const FAMILY_SYNC_CODE_VERSION = 3;
 
 // SafeTube's `ageRange` column is a legacy string with no local writer; the
 // only values in the fleet are SafeTunes' buckets, so we use those.
@@ -205,7 +206,9 @@ export const familyCodeForKid = internalQuery({
  *   requestsEnabled  → requestsEnabled
  *   color            → color          (only when the hub has one)
  *   age              → ageRange       (bucketed: ≤5 "3-5", 6-8 "6-8", 9-12 "9-12", 13+ "13+")
- *   allowedStart/End → (no SafeTube equivalent yet; ignored)
+ *   allowedStart/End → hubAllowedStartTime / hubAllowedEndTime ("HH:MM", both
+ *                      or neither; enforced by timeLimits.evaluateTimeLimit)
+ *   bundle.timezone  → users.timezone (only when we have none — same as SafeTunes)
  *
  * Idempotent: skipped entirely when users.familySyncAppliedAt already equals
  * bundle.updatedAt.
@@ -308,16 +311,37 @@ export const apply = internalMutation({
         patch.ageRange = range;
       }
 
+      // Allowed hours (bedtime). Like SafeTunes: the hub's window wins and a
+      // cleared hub window clears ours; only a complete start+end pair counts.
+      if (kid.allowedStartTime !== undefined || kid.allowedEndTime !== undefined) {
+        const bothHours = Boolean(kid.allowedStartTime && kid.allowedEndTime);
+        const nextStart = bothHours ? kid.allowedStartTime ?? undefined : undefined;
+        const nextEnd = bothHours ? kid.allowedEndTime ?? undefined : undefined;
+        if ((profile.hubAllowedStartTime ?? undefined) !== nextStart) patch.hubAllowedStartTime = nextStart;
+        if ((profile.hubAllowedEndTime ?? undefined) !== nextEnd) patch.hubAllowedEndTime = nextEnd;
+      }
+
       if (Object.keys(patch).length > 0) {
         await ctx.db.patch(profileId, patch);
         patched++;
       }
     }
 
-    await ctx.db.patch(user._id, {
+    const userPatch: Record<string, unknown> = {
       familySyncAppliedAt: args.bundle.updatedAt,
       familySyncVersion: FAMILY_SYNC_CODE_VERSION,
-    });
+    };
+    // Allowed hours are read in the family's clock; adopt the hub's timezone
+    // when we have none yet (same as SafeTunes). Validate it first.
+    if (!user.timezone && args.bundle.timezone) {
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: args.bundle.timezone });
+        userPatch.timezone = args.bundle.timezone;
+      } catch {
+        /* unknown zone from the hub — leave ours unset */
+      }
+    }
+    await ctx.db.patch(user._id, userPatch);
     return { applied: true, created, patched, kids: args.bundle.kids.length };
   },
 });

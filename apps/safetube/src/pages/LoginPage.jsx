@@ -8,7 +8,7 @@ import UpgradePrompt from '../components/UpgradePrompt';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { user: centralUser, isAuthenticated, isLoading: isPending, login, loginWithGoogle, requestPasswordReset } = useAuth();
+  const { user: centralUser, token, isAuthenticated, isLoading: isPending, login, loginWithGoogle, requestPasswordReset } = useAuth();
   const haptic = useHaptic();
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -26,7 +26,7 @@ export default function LoginPage() {
   // Get local SafeTube user data by email
   const localUser = useQuery(
     api.userSync.getSafeTubeUserByEmail,
-    centralUser?.email ? { email: centralUser.email } : "skip"
+    centralUser?.email && token ? { userToken: token } : "skip"
   );
   const currentUser = localUser;
 

@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { useAuth } from '../../contexts/AuthContext';
 import { formatDuration } from '../../config/youtube';
 
 // Format timestamp to relative time
@@ -33,10 +34,11 @@ function getColorClass(color) {
 
 export default function WatchHistory({ userId, kidProfiles, defaultKidId }) {
   const [filterKidId, setFilterKidId] = useState(defaultKidId || 'all');
+  const { token } = useAuth();
 
   const watchHistory = useQuery(
     api.watchHistory.getWatchHistoryForUser,
-    userId ? { userId, limit: 100 } : 'skip'
+    userId ? { userId, limit: 100, userToken: token ?? undefined } : 'skip'
   );
 
   // Auto-select kid if defaultKidId is provided

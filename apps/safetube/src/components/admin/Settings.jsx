@@ -112,7 +112,7 @@ export default function Settings({ userData, onLogout }) {
   );
   const recentHistory = useQuery(
     api.watchHistory.getRecentHistory,
-    userData?._id ? { userId: userData._id, limit: 50 } : 'skip'
+    userData?._id ? { userId: userData._id, limit: 50, userToken: token ?? undefined } : 'skip'
   );
 
   const deleteProfile = useMutation(api.kidProfiles.deleteKidProfile);
@@ -720,7 +720,7 @@ export default function Settings({ userData, onLogout }) {
                   setDeleteLoading(true);
                   setDeleteError('');
                   try {
-                    await deleteOwnAccount();
+                    await deleteOwnAccount({ userToken: token ?? undefined });
                     // Deletion successful, log out and redirect
                     onLogout();
                   } catch (error) {

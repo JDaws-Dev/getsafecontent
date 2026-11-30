@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { approvedChannelFor, isPlayableWith, loadKidApprovals } from "./playability";
 
@@ -19,6 +19,27 @@ async function requirePlaylistForKid(
     throw new Error("That playlist isn't yours.");
   }
   return playlist;
+}
+
+// Playlist names come straight from a kid's keyboard on an unauthenticated
+// path: keep them short plain text. Strips HTML tags/angle brackets, emoji and
+// control characters, collapses whitespace, caps the length.
+const PLAYLIST_NAME_MAX = 40;
+export function cleanPlaylistName(raw: string): string {
+  const cleaned = raw
+    .normalize("NFKC")
+    .replace(/<[^>]*>/g, "")
+    .replace(/[<>]/g, "")
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Emoji_Component}\u200D\uFE0E\uFE0F]/gu, (ch) =>
+      /[0-9#*]/.test(ch) ? ch : "",
+    )
+    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, PLAYLIST_NAME_MAX)
+    .trim();
+  if (!cleaned) throw new Error("Give your playlist a name.");
+  return cleaned;
 }
 
 // Get all playlists for a kid
@@ -85,12 +106,20 @@ export const createPlaylist = mutation({
   handler: async (ctx, args) => {
     const profile = await ctx.db.get(args.kidProfileId);
     if (!profile) throw new Error("Profile not found");
+    const name = cleanPlaylistName(args.name);
+    // Keep the playlist count sane on this unauthenticated path.
+    const existing = await ctx.db
+      .query("kidPlaylists")
+      .withIndex("by_kid", (q) => q.eq("kidProfileId", args.kidProfileId))
+      .take(51);
+    if (existing.length >= 50) throw new Error("That's a lot of playlists! Delete one first.");
     const now = Date.now();
 
     const playlistId = await ctx.db.insert("kidPlaylists", {
       kidProfileId: args.kidProfileId,
-      name: args.name,
-      emoji: args.emoji || "📺",
+      name,
+      // Legacy icon field (stored, not shown as text). Short and plain only.
+      emoji: (args.emoji || "📺").slice(0, 8),
       createdAt: now,
       updatedAt: now,
     });
@@ -100,7 +129,8 @@ export const createPlaylist = mutation({
 });
 
 // Rename a playlist
-export const renamePlaylist = mutation({
+// Internal-only: no client callers.
+export const renamePlaylist = internalMutation({
   args: {
     playlistId: v.id("kidPlaylists"),
     kidProfileId: v.id("kidProfiles"),
@@ -110,8 +140,8 @@ export const renamePlaylist = mutation({
   handler: async (ctx, args) => {
     await requirePlaylistForKid(ctx, args.playlistId, args.kidProfileId);
     await ctx.db.patch(args.playlistId, {
-      name: args.name,
-      emoji: args.emoji,
+      name: cleanPlaylistName(args.name),
+      emoji: args.emoji?.slice(0, 8),
       updatedAt: Date.now(),
     });
   },
@@ -224,7 +254,8 @@ export const removeVideoFromPlaylist = mutation({
 });
 
 // Check if a video is in any of the kid's playlists
-export const getVideoPlaylistStatus = query({
+// Internal-only: no client callers.
+export const getVideoPlaylistStatus = internalQuery({
   args: {
     kidProfileId: v.id("kidProfiles"),
     videoId: v.string(),
@@ -241,7 +272,8 @@ export const getVideoPlaylistStatus = query({
 });
 
 // Move video within playlist (reorder)
-export const reorderPlaylistVideo = mutation({
+// Internal-only: no client callers.
+export const reorderPlaylistVideo = internalMutation({
   args: {
     playlistId: v.id("kidPlaylists"),
     kidProfileId: v.id("kidProfiles"),

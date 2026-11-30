@@ -459,7 +459,6 @@ export default function KidPlayer() {
           onBack={handleBackToProfiles}
           onPlayVideo={handlePlayVideo}
           canWatchStatus={canWatchStatus}
-          userId={user?._id}
           onSwitchProfile={handleBackToProfiles}
           kidSession={kidSession}
         />
@@ -513,7 +512,7 @@ export default function KidPlayer() {
             )}
             {timeLimitInfo?.reason === 'outside_hours' && timeLimitInfo?.allowedStartHour !== undefined && (
               <p className="text-gray-500 text-sm mb-4">
-                Videos are available {formatHour12(timeLimitInfo.allowedStartHour)} - {formatHour12(timeLimitInfo.allowedEndHour)}
+                Videos are available {timeLimitInfo.allowedLabel || `${formatHour12(timeLimitInfo.allowedStartHour)} - ${formatHour12(timeLimitInfo.allowedEndHour)}`}
               </p>
             )}
             <button

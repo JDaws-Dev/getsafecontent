@@ -41,7 +41,7 @@ export default function ContentLibrary({ userId, kidProfiles, selectedKidId, onS
   // Get approved content for selected kid
   const channels = useQuery(
     api.channels.getApprovedChannels,
-    selectedKidId ? { kidProfileId: selectedKidId } : 'skip'
+    selectedKidId ? { kidProfileId: selectedKidId, userToken: token ?? undefined } : 'skip'
   );
 
   const videos = useQuery(

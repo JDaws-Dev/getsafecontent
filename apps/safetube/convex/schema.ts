@@ -68,6 +68,11 @@ export default defineSchema({
     maxVideosPerChannel: v.optional(v.number()), // Limit feed videos per channel (default 5)
     requestsEnabled: v.optional(v.boolean()), // Allow kid to request content (default true)
     timeLimitEnabled: v.optional(v.boolean()), // Legacy field for backwards compatibility
+    // Allowed hours set on the hub (getsafefamily.com, one setting for every
+    // app), "HH:MM" in the family timezone. Mirrored by familySync.apply and
+    // enforced by timeLimits.evaluateTimeLimit alongside SafeTube's own hours.
+    hubAllowedStartTime: v.optional(v.string()),
+    hubAllowedEndTime: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_user", ["userId"]),

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import { requireOwner, requireProfileOwner } from "./identity";
+import { internalMutation, mutation, query } from "./_generated/server";
+import { requireOwner } from "./identity";
 import { isPlayableWith, loadKidApprovals } from "./playability";
 
 // Create a video request from a kid
@@ -141,7 +141,8 @@ export const getKidRequests = query({
       .take(20);
 
     const approvals = await loadKidApprovals(ctx, args.kidProfileId);
-    return requests.map((r) =>
+    // Kid path: leave out the parent's userId.
+    return requests.map(({ userId: _userId, ...r }) =>
       r.status === "approved" && !isPlayableWith(approvals, r)
         ? { ...r, status: "revoked" }
         : r,
@@ -207,10 +208,10 @@ export const denyRequest = mutation({
 });
 
 // Bulk approve all pending requests from a kid
-export const bulkApproveForKid = mutation({
+// Internal-only: no client callers.
+export const bulkApproveForKid = internalMutation({
   args: { kidProfileId: v.id("kidProfiles"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireProfileOwner(ctx, args.userToken, args.kidProfileId, "videoRequests.bulkApproveForKid");
     const pendingRequests = await ctx.db
       .query("videoRequests")
       .withIndex("by_kid", (q) => q.eq("kidProfileId", args.kidProfileId))
@@ -246,14 +247,14 @@ export const bulkApproveForKid = mutation({
 });
 
 // Bulk deny all pending requests from a kid
-export const bulkDenyForKid = mutation({
+// Internal-only: no client callers.
+export const bulkDenyForKid = internalMutation({
   args: {
     kidProfileId: v.id("kidProfiles"),
     reason: v.optional(v.string()),
     userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireProfileOwner(ctx, args.userToken, args.kidProfileId, "videoRequests.bulkDenyForKid");
     const pendingRequests = await ctx.db
       .query("videoRequests")
       .withIndex("by_kid", (q) => q.eq("kidProfileId", args.kidProfileId))
@@ -275,14 +276,14 @@ export const bulkDenyForKid = mutation({
 });
 
 // Clear old processed requests (cleanup)
-export const clearOldRequests = mutation({
+// Internal-only: no client callers.
+export const clearOldRequests = internalMutation({
   args: {
     userId: v.id("users"),
     daysToKeep: v.number(),
     userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireOwner(ctx, args.userToken, args.userId, "videoRequests.clearOldRequests");
     const cutoffTime = Date.now() - args.daysToKeep * 24 * 60 * 60 * 1000;
 
     const oldRequests = await ctx.db

@@ -166,7 +166,8 @@ export default function YouTubeSearch({ userId, kidProfiles, selectedKidId, onSe
         // Use cached version to reduce API quota usage
         const result = await getChannelVideosCached({
           channelId: previewChannel.channelId,
-          maxVideos: 50
+          maxVideos: 50,
+          userToken: token ?? undefined,
         });
 
         // Check for API errors (quota exceeded, etc.)
@@ -196,7 +197,7 @@ export default function YouTubeSearch({ userId, kidProfiles, selectedKidId, onSe
   // Query existing approved content for selected kid
   const existingChannels = useQuery(
     api.channels.getApprovedChannels,
-    selectedKidId ? { kidProfileId: selectedKidId } : 'skip'
+    selectedKidId ? { kidProfileId: selectedKidId, userToken: token ?? undefined } : 'skip'
   );
   const existingVideos = useQuery(
     api.videos.getApprovedVideos,
@@ -220,7 +221,7 @@ export default function YouTubeSearch({ userId, kidProfiles, selectedKidId, onSe
     try {
       if (searchType === 'channels') {
         // Use cached version to reduce API quota usage
-        const result = await searchChannelsCached({ query: searchQuery, forceRefresh });
+        const result = await searchChannelsCached({ query: searchQuery, forceRefresh, userToken: token ?? undefined });
 
         // Check for API errors (quota exceeded, etc.)
         if (result.error) {
@@ -242,6 +243,7 @@ export default function YouTubeSearch({ userId, kidProfiles, selectedKidId, onSe
           forceRefresh,
           videoDuration: videoDuration !== 'any' ? videoDuration : undefined,
           channelId: channelFilter?.channelId || undefined,
+          userToken: token ?? undefined,
         });
 
         // Check for API errors (quota exceeded, etc.)
@@ -402,6 +404,7 @@ export default function YouTubeSearch({ userId, kidProfiles, selectedKidId, onSe
         description: previewChannel.description || '',
         subscriberCount: previewChannel.subscriberCount || '',
         recentVideoTitles: channelVideos.slice(0, 20).map(v => v.title || '').filter(Boolean),
+        userToken: token ?? undefined,
       });
       setChannelReview(result.review);
       if (result.fromCache) {

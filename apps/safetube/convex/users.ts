@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { requireOwner, resolveTubeIdentity } from "./identity";
+import { requireOwner, requireParentToken, resolveTubeIdentity } from "./identity";
 
 // Generate a random 6-character family code
 function generateFamilyCode(): string {
@@ -13,8 +13,9 @@ function generateFamilyCode(): string {
   return code;
 }
 
-// Get user by email (for authenticated users)
-export const getUserByEmail = query({
+// Get user by email. Internal-only: no client callers; as a public query it
+// returned any family's full row to anyone who knew the email.
+export const getUserByEmail = internalQuery({
   args: { email: v.string() },
   handler: async (ctx, args) => {
     const user = await ctx.db
@@ -38,13 +39,24 @@ export const getUserByEmail = query({
 
 // Create or sync user from auth
 // Can also apply promo code to grant lifetime access
+//
+// Signed-in parent only: the email comes from the verified login token. As an
+// open mutation it created trial rows (and sent welcome emails) for any address,
+// and applied a lifetime promo code to any existing account by email.
 export const syncUser = mutation({
   args: {
-    email: v.string(),
+    userToken: v.optional(v.string()),
+    email: v.optional(v.string()), // ignored — the verified token decides
     name: v.optional(v.string()),
     promoCode: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, rawArgs) => {
+    const { email } = await requireParentToken(rawArgs.userToken);
+    const args = {
+      email,
+      name: rawArgs.name?.trim().slice(0, 100) || undefined,
+      promoCode: rawArgs.promoCode,
+    };
     // Valid lifetime promo codes
     const lifetimeCodes = ["DAWSFRIEND", "DEWITT"];
     const hasValidPromo = args.promoCode && lifetimeCodes.includes(args.promoCode.toUpperCase());
@@ -115,8 +127,9 @@ export const getUserByFamilyCode = query({
 
     if (!user) return null;
 
+    // Kid path (anyone holding the code): the screen only needs "this family
+    // exists". The parent's _id is not handed out.
     return {
-      _id: user._id,
       familyCode: user.familyCode,
     };
   },
@@ -165,7 +178,8 @@ export const completeOnboarding = mutation({
 });
 
 // Check if user needs onboarding
-export const checkOnboardingStatus = query({
+// Internal-only: no client callers (the pages read userSync.getSafeTubeUserByEmail).
+export const checkOnboardingStatus = internalQuery({
   args: { email: v.string() },
   handler: async (ctx, args) => {
     const user = await ctx.db
@@ -215,7 +229,8 @@ export const setTimezone = mutation({
 });
 
 // Get user timezone
-export const getTimezone = query({
+// Internal-only: no client callers.
+export const getTimezone = internalQuery({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     const user = await ctx.db.get(args.userId);

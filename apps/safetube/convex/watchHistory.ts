@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { requireOwner, requireProfileOwner } from "./identity";
 import { evaluateTimeLimit } from "./timeLimits";
 import { approvedChannelFor, isPlayableWith, loadKidApprovals } from "./playability";
 
@@ -115,14 +116,17 @@ export const getWatchHistory = query({
   },
 });
 
-// Get watch history for all kids of a user (for parent dashboard)
+// Get watch history for all kids of a user (for parent dashboard).
+// Parent-only: this was an open read of any family's viewing history by userId.
 export const getWatchHistoryForUser = query({
   args: {
     userId: v.id("users"),
     limit: v.optional(v.number()),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const limit = args.limit || 100;
+    await requireOwner(ctx, args.userToken, args.userId, "watchHistory.getWatchHistoryForUser");
+    const limit = Math.min(Math.max(1, args.limit || 100), 500);
 
     // Get all kid profiles for this user
     const kidProfiles = await ctx.db
@@ -162,12 +166,15 @@ export const getWatchHistoryForUser = query({
 });
 
 // Get watch stats for a kid (total watch time, most watched, etc.)
+// Parent-only (no client callers today; kept public for the dashboard, gated).
 export const getWatchStats = query({
   args: {
     kidProfileId: v.id("kidProfiles"),
     daysBack: v.optional(v.number()), // Default 7 days
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireProfileOwner(ctx, args.userToken, args.kidProfileId, "watchHistory.getWatchStats");
     const daysBack = args.daysBack || 7;
     const cutoffTime = Date.now() - daysBack * 24 * 60 * 60 * 1000;
 
@@ -223,8 +230,10 @@ export const getWatchStats = query({
   },
 });
 
-// Get today's watch time for a kid (for time limits)
-export const getTodayWatchTime = query({
+// Get today's watch time for a kid (for time limits).
+// Internal-only: no client callers. The kid screen gets its remaining minutes
+// from timeLimits.canWatch, which returns only numbers.
+export const getTodayWatchTime = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     // Get start of today (midnight local time - we use UTC for simplicity)
@@ -250,14 +259,17 @@ export const getTodayWatchTime = query({
   },
 });
 
-// Get recent watch history across all kids (for Kids Dashboard overview)
+// Get recent watch history across all kids (for Kids Dashboard overview).
+// Parent-only: was an open read of any family's history by userId.
 export const getRecentHistory = query({
   args: {
     userId: v.id("users"),
     limit: v.optional(v.number()),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const limit = args.limit || 10;
+    await requireOwner(ctx, args.userToken, args.userId, "watchHistory.getRecentHistory");
+    const limit = Math.min(Math.max(1, args.limit || 10), 200);
 
     // Get all kid profiles for this user
     const kidProfiles = await ctx.db

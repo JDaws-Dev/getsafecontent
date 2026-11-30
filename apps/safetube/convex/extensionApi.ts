@@ -134,7 +134,7 @@ const extensionAddVideo = httpAction(async (ctx, request) => {
     }
 
     // Add video to each selected kid profile
-    await ctx.runMutation(api.videos.addVideoToMultipleKids, {
+    await ctx.runMutation(internal.videos.addVideoToMultipleKids, {
       userId: user._id,
       kidProfileIds: filteredKidIds,
       videoId,

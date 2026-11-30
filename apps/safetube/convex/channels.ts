@@ -1,12 +1,14 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import { requireOwner, requireProfileOwner } from "./identity";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { requireKidsOwnedBy, requireOwner, requireProfileOwner } from "./identity";
 import { reconcileKidContent } from "./playability";
 
-// Get all approved channels for a kid
+// Get all approved channels for a kid (parent dashboard: ContentLibrary,
+// YouTubeSearch). Parent-only: the kid side reads videos.getPlayableContent.
 export const getApprovedChannels = query({
-  args: { kidProfileId: v.id("kidProfiles") },
+  args: { kidProfileId: v.id("kidProfiles"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    await requireProfileOwner(ctx, args.userToken, args.kidProfileId, "channels.getApprovedChannels");
     const channels = await ctx.db
       .query("approvedChannels")
       .withIndex("by_kid", (q) => q.eq("kidProfileId", args.kidProfileId))
@@ -17,7 +19,8 @@ export const getApprovedChannels = query({
 });
 
 // Check if a channel is approved for a kid
-export const isChannelApproved = query({
+// Internal-only: no client callers.
+export const isChannelApproved = internalQuery({
   args: {
     kidProfileId: v.id("kidProfiles"),
     channelId: v.string(),
@@ -49,6 +52,7 @@ export const addApprovedChannel = mutation({
   },
   handler: async (ctx, args) => {
     await requireOwner(ctx, args.userToken, args.userId, "channels.addApprovedChannel");
+    await requireKidsOwnedBy(ctx, args.userId, [args.kidProfileId]);
     // Check if already approved
     const existing = await ctx.db
       .query("approvedChannels")
@@ -87,7 +91,8 @@ export const addApprovedChannel = mutation({
 });
 
 // Add a channel to multiple kid profiles at once
-export const addChannelToMultipleKids = mutation({
+// Internal-only: no client callers (still owner-checked for defence in depth).
+export const addChannelToMultipleKids = internalMutation({
   args: {
     userId: v.id("users"),
     kidProfileIds: v.array(v.id("kidProfiles")),
@@ -101,6 +106,7 @@ export const addChannelToMultipleKids = mutation({
   },
   handler: async (ctx, args) => {
     await requireOwner(ctx, args.userToken, args.userId, "channels.addChannelToMultipleKids");
+    await requireKidsOwnedBy(ctx, args.userId, args.kidProfileIds);
     const results = [];
 
     for (const kidProfileId of args.kidProfileIds) {

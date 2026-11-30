@@ -1,16 +1,16 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { internalQuery, mutation, query } from "./_generated/server";
-import { requireOwner, requireProfileOwner, requireProfileOwnerSoft } from "./identity";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { requireKidsOwnedBy, requireOwner, requireProfileOwner } from "./identity";
 import { evaluateTimeLimit } from "./timeLimits";
 import { reconcileKidContent } from "./playability";
 
 // Get all approved videos for a kid (parent dashboard: ContentLibrary,
-// YouTubeSearch). Soft owner check: enforced whenever a token is sent.
+// YouTubeSearch). Parent-only: the kid side reads getPlayableContent.
 export const getApprovedVideos = query({
   args: { kidProfileId: v.id("kidProfiles"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireProfileOwnerSoft(ctx, args.userToken, args.kidProfileId, "videos.getApprovedVideos");
+    await requireProfileOwner(ctx, args.userToken, args.kidProfileId, "videos.getApprovedVideos");
     const videos = await ctx.db
       .query("approvedVideos")
       .withIndex("by_kid", (q) => q.eq("kidProfileId", args.kidProfileId))
@@ -40,7 +40,8 @@ export const getApprovedVideosByChannel = internalQuery({
 });
 
 // Check if a video is approved for a kid
-export const isVideoApproved = query({
+// Internal-only: no client callers.
+export const isVideoApproved = internalQuery({
   args: {
     kidProfileId: v.id("kidProfiles"),
     videoId: v.string(),
@@ -75,6 +76,7 @@ export const addApprovedVideo = mutation({
   },
   handler: async (ctx, args) => {
     await requireOwner(ctx, args.userToken, args.userId, "videos.addApprovedVideo");
+    await requireKidsOwnedBy(ctx, args.userId, [args.kidProfileId]);
     // Check if already approved
     const existing = await ctx.db
       .query("approvedVideos")
@@ -108,7 +110,8 @@ export const addApprovedVideo = mutation({
 });
 
 // Add multiple videos at once (e.g., when adding a whole channel)
-export const addApprovedVideos = mutation({
+// Internal-only: no client callers (still owner-checked).
+export const addApprovedVideos = internalMutation({
   args: {
     userId: v.id("users"),
     kidProfileId: v.id("kidProfiles"),
@@ -129,6 +132,7 @@ export const addApprovedVideos = mutation({
   },
   handler: async (ctx, args) => {
     await requireOwner(ctx, args.userToken, args.userId, "videos.addApprovedVideos");
+    await requireKidsOwnedBy(ctx, args.userId, [args.kidProfileId]);
     const results = [];
 
     for (const video of args.videos) {
@@ -169,7 +173,9 @@ export const addApprovedVideos = mutation({
 });
 
 // Add a video to multiple kid profiles at once
-export const addVideoToMultipleKids = mutation({
+// Internal-only: the Chrome-extension HTTP action (extensionApi.ts) is the
+// sole caller; it passes the parent's verified token through.
+export const addVideoToMultipleKids = internalMutation({
   args: {
     userId: v.id("users"),
     kidProfileIds: v.array(v.id("kidProfiles")),
@@ -186,6 +192,7 @@ export const addVideoToMultipleKids = mutation({
   },
   handler: async (ctx, args) => {
     await requireOwner(ctx, args.userToken, args.userId, "videos.addVideoToMultipleKids");
+    await requireKidsOwnedBy(ctx, args.userId, args.kidProfileIds);
     const results = [];
 
     for (const kidProfileId of args.kidProfileIds) {
@@ -257,13 +264,13 @@ export const removeApprovedVideo = mutation({
 });
 
 // Clear ALL approved videos for a user (admin utility)
-export const clearAllApprovedVideosForUser = mutation({
+// Internal-only: no client callers.
+export const clearAllApprovedVideosForUser = internalMutation({
   args: {
     userId: v.id("users"),
     userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireOwner(ctx, args.userToken, args.userId, "videos.clearAllApprovedVideosForUser");
     // Get all approved videos for this user
     const videos = await ctx.db
       .query("approvedVideos")
@@ -366,14 +373,17 @@ export const getPlayableContent = query({
     const partialChannels = Object.values(partialChannelMap);
 
     // Combine full and partial channels, marking full ones as isPartial: false
+    // Kid path (no parent token): rows go out without the parent's userId.
     const allChannels = [
-      ...fullChannels.map(c => ({ ...c, isPartial: false })),
+      ...fullChannels.map(({ userId: _userId, ...c }) => ({ ...c, isPartial: false })),
       ...partialChannels,
     ].sort((a, b) => b.addedAt - a.addedAt);
 
     return {
       channels: allChannels,
-      videos: videos.sort((a, b) => b.addedAt - a.addedAt),
+      videos: videos
+        .sort((a, b) => b.addedAt - a.addedAt)
+        .map(({ userId: _userId, ...rest }) => rest),
       approvedChannelIds: Array.from(fullChannelIds),
       blocked: false,
       blockedReason: null,

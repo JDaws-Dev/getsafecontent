@@ -98,7 +98,8 @@ export const getKidRequests = query({
       .order("desc")
       .take(20);
 
-    return requests;
+    // Kid path: leave out the parent's userId.
+    return requests.map(({ userId: _userId, ...rest }) => rest);
   },
 });
 

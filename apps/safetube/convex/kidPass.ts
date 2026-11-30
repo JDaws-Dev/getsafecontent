@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { signKidPass, verifyKidPass } from "./safeAuth";
 import { signKidSession, verifyKidSession } from "./kidSession";
+import { kidFacingProfile } from "./kidProfiles";
 
 /**
  * Cross-app "kid pass" endpoints — the kid-side twin of the parent Marketing
@@ -107,11 +108,10 @@ export const redeemKidPass = mutation({
     // NB: everything below the pass is only as strong as the app that minted
     // it. SafeTube now requires the kid's own session to mint; sibling apps
     // must do the same, or their passes remain a PIN bypass into SafeTube.
-    const { pin, ...rest } = match;
     return {
       ok: true as const,
       familyCode: claims.fc,
-      profile: { ...rest, hasPin: Boolean(pin) },
+      profile: kidFacingProfile(match),
       // The pass proves the kid, so this device gets a kid session too — keeps
       // one-tap switching working onward from SafeTube.
       kidSession: await signKidSession({ fc: claims.fc, pid: match._id }),

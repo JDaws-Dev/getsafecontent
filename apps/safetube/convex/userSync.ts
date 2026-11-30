@@ -1,9 +1,14 @@
 import { v } from "convex/values";
-import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import { api, internal } from "./_generated/api";
+import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { requireParentToken, resolveTubeIdentity } from "./identity";
 
-// Central accounts service URL (marketing site)
-const CENTRAL_ACCOUNTS_URL = process.env.CENTRAL_ACCOUNTS_URL || "https://getsafefamily.com";
+// Central accounts service — the Marketing CONVEX deployment, where the
+// /verifyAppAccess HTTP route lives. (getsafefamily.com is the Next.js site and
+// has no such route, so the old default 404'd and every check silently fell
+// back to the local status.)
+const CENTRAL_ACCOUNTS_URL =
+  (process.env.CENTRAL_ACCOUNTS_URL || "https://adamant-crow-705.convex.site").trim();
 
 // Cache duration for central access verification (5 minutes)
 const CENTRAL_ACCESS_CACHE_MS = 5 * 60 * 1000;
@@ -19,9 +24,10 @@ function generateFamilyCode(): string {
 }
 
 /**
- * Get user by email - for use with JWT auth where email comes from the token
+ * Get user by email. Internal-only: as a public query it returned any
+ * family's full row (family code, Stripe ids) to anyone who knew an email.
  */
-export const getUserByEmail = query({
+export const getUserByEmail = internalQuery({
   args: { email: v.string() },
   handler: async (ctx, args) => {
     return await ctx.db
@@ -83,15 +89,20 @@ export const applyCouponCode = internalMutation({
 });
 
 /**
- * Get SafeTube user data by email
+ * The SIGNED-IN parent's own SafeTube row. Who they are comes from the verified
+ * login token, never from a client-supplied email (that used to hand any
+ * family's row — family code included — to anyone who knew the address).
+ * `email` is still accepted so an old cached frontend doesn't hit a validator
+ * error, but it is ignored. No/invalid token → null (the dashboard then waits
+ * for sign-in like any logged-out visitor).
  */
 export const getSafeTubeUserByEmail = query({
-  args: { email: v.string() },
+  args: { userToken: v.optional(v.string()), email: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    return await ctx.db
-      .query("users")
-      .withIndex("email", (q) => q.eq("email", args.email))
-      .first();
+    const me = await resolveTubeIdentity(ctx, args.userToken);
+    if (!me) return null;
+    const { parentPin: _parentPin, passwordHash: _passwordHash, ...rest } = me;
+    return rest;
   },
 });
 
@@ -101,10 +112,16 @@ export const getSafeTubeUserByEmail = query({
  */
 export const ensureSafeTubeUser = mutation({
   args: {
-    email: v.string(),
+    userToken: v.optional(v.string()),
     name: v.string(),
+    email: v.optional(v.string()), // ignored — the verified token decides
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, rawArgs) => {
+    // Only ever creates the signed-in parent's own row: the email comes from
+    // the verified token. Before, anyone could create trial rows for any
+    // address.
+    const { email } = await requireParentToken(rawArgs.userToken);
+    const args = { email, name: rawArgs.name.trim().slice(0, 100) || email.split("@")[0] };
     // Check if SafeTube user already exists
     const existing = await ctx.db
       .query("users")
@@ -197,15 +214,19 @@ export const updateSafeTubeUserSubscription = internalMutation({
  */
 export const verifyCentralAccess = action({
   args: {
-    email: v.string(),
+    userToken: v.optional(v.string()),
   },
-  handler: async (ctx, args): Promise<{
+  handler: async (ctx, rawArgs): Promise<{
     hasAccess: boolean;
     reason: string;
     subscriptionStatus: string | null;
     cached: boolean;
   }> => {
-    // Get user by email
+    // The email is the VERIFIED one from the parent's login token. This used
+    // to take any email and say whether it had an account and what its status
+    // was (and, via the public sync mutations, let a caller set it).
+    const { email } = await requireParentToken(rawArgs.userToken);
+    const args = { email };
     const user = await ctx.runQuery(internal.userSync.getUserByEmailInternal, { email: args.email });
 
     if (!user) {
@@ -248,12 +269,13 @@ export const verifyCentralAccess = action({
       const url = new URL("/verifyAppAccess", CENTRAL_ACCOUNTS_URL);
       url.searchParams.set("email", args.email);
       url.searchParams.set("app", "safetube");
-      url.searchParams.set("key", adminKey);
 
+      // Admin key travels in a header, never the URL (URLs end up in logs).
       const response = await fetch(url.toString(), {
         method: "GET",
         headers: {
           "Content-Type": "application/json",
+          "x-admin-key": adminKey,
         },
       });
 
@@ -283,7 +305,7 @@ export const verifyCentralAccess = action({
 
       // Sync local subscription status with central if different
       if (result.subscriptionStatus && result.subscriptionStatus !== user.subscriptionStatus) {
-        await ctx.runMutation(api.userSync.syncFromCentralAccess, {
+        await ctx.runMutation(internal.userSync.syncFromCentralAccess, {
           email: args.email,
           subscriptionStatus: result.subscriptionStatus,
           subscriptionEndsAt: result.subscriptionEndsAt,
@@ -291,7 +313,7 @@ export const verifyCentralAccess = action({
         });
       } else {
         // Just update the cache expiry
-        await ctx.runMutation(api.userSync.updateCentralAccessCache, {
+        await ctx.runMutation(internal.userSync.updateCentralAccessCache, {
           email: args.email,
         });
       }
@@ -321,7 +343,9 @@ export const verifyCentralAccess = action({
  * Called by verifyCentralAccess action when central status differs.
  * With JWT auth, email is passed from the action.
  */
-export const syncFromCentralAccess = mutation({
+// Internal-only: as a public mutation anyone could set any account's
+// subscriptionStatus (e.g. "lifetime") by email.
+export const syncFromCentralAccess = internalMutation({
   args: {
     email: v.string(),
     subscriptionStatus: v.string(),
@@ -354,7 +378,8 @@ export const syncFromCentralAccess = mutation({
  * Update the central access cache expiry without changing subscription status.
  * With JWT auth, email is passed from the action.
  */
-export const updateCentralAccessCache = mutation({
+// Internal-only (was public; only verifyCentralAccess calls it).
+export const updateCentralAccessCache = internalMutation({
   args: {
     email: v.string(),
   },
@@ -392,7 +417,9 @@ const CENTRAL_AUTH_URL = "https://adamant-crow-705.convex.site";
  * 3. If user is new, they get trial status (already set by central)
  * 4. If user exists but not entitled to this app, set status to "inactive"
  */
-export const syncOAuthUserWithCentral = action({
+// Internal-only: no client callers. As a public action it let anyone create
+// central OAuth users for arbitrary emails with our admin key.
+export const syncOAuthUserWithCentral = internalAction({
   args: {
     email: v.string(),
     name: v.optional(v.string()),
@@ -419,11 +446,12 @@ export const syncOAuthUserWithCentral = action({
 
     try {
       // Call central to get or create OAuth user
-      const url = `${CENTRAL_AUTH_URL}/getOrCreateOAuthUser?key=${encodeURIComponent(adminKey)}`;
+      const url = `${CENTRAL_AUTH_URL}/getOrCreateOAuthUser`;
 
+      // Admin key in a header, not the URL.
       const response = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-admin-key": adminKey },
         body: JSON.stringify({
           email: args.email,
           name: args.name,
@@ -468,7 +496,7 @@ export const syncOAuthUserWithCentral = action({
       const effectiveStatus = isEntitled ? centralUser.subscriptionStatus : "inactive";
 
       // Sync the subscription status to local user
-      await ctx.runMutation(api.userSync.syncOAuthUserStatus, {
+      await ctx.runMutation(internal.userSync.syncOAuthUserStatus, {
         email: args.email,
         subscriptionStatus: effectiveStatus,
         trialExpiresAt: centralUser.trialExpiresAt,
@@ -499,7 +527,9 @@ export const syncOAuthUserWithCentral = action({
  * Sync OAuth user's subscription status from central.
  * Called by syncOAuthUserWithCentral action.
  */
-export const syncOAuthUserStatus = mutation({
+// Internal-only: as a public mutation anyone could set any account's
+// subscriptionStatus by email.
+export const syncOAuthUserStatus = internalMutation({
   args: {
     email: v.string(),
     subscriptionStatus: v.string(),

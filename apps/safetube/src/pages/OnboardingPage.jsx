@@ -27,7 +27,7 @@ export default function OnboardingPage() {
   // Get local SafeTube user data by email
   const localUser = useQuery(
     api.userSync.getSafeTubeUserByEmail,
-    centralUser?.email ? { email: centralUser.email } : "skip"
+    centralUser?.email && token ? { userToken: token } : "skip"
   );
   const currentUser = localUser;
 

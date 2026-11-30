@@ -1,6 +1,6 @@
 "use node";
 
-import { action } from "./_generated/server";
+import { internalAction } from "./_generated/server";
 import { v } from "convex/values";
 import Stripe from "stripe";
 
@@ -11,7 +11,10 @@ import Stripe from "stripe";
 const PARENT_DASHBOARD_URL = "https://getsafefamily.com/dashboard/tube";
 
 // Create Stripe Checkout Session - MONTHLY ONLY
-export const createCheckoutSession = action({
+// Internal-only: no client callers (checkout/billing live on the hub). As a
+// public action it opened a billing portal / listed invoices for ANY Stripe
+// customer id on the shared Stripe account, or started checkout for any email.
+export const createCheckoutSession = internalAction({
   args: {
     email: v.string(),
     priceId: v.string(),
@@ -114,7 +117,10 @@ export const createCheckoutSession = action({
 });
 
 // Create customer portal session for subscription management
-export const createPortalSession = action({
+// Internal-only: no client callers (checkout/billing live on the hub). As a
+// public action it opened a billing portal / listed invoices for ANY Stripe
+// customer id on the shared Stripe account, or started checkout for any email.
+export const createPortalSession = internalAction({
   args: {
     stripeCustomerId: v.string(),
   },
@@ -137,7 +143,10 @@ export const createPortalSession = action({
 });
 
 // Get invoice history for a customer
-export const getInvoiceHistory = action({
+// Internal-only: no client callers (checkout/billing live on the hub). As a
+// public action it opened a billing portal / listed invoices for ANY Stripe
+// customer id on the shared Stripe account, or started checkout for any email.
+export const getInvoiceHistory = internalAction({
   args: {
     stripeCustomerId: v.string(),
     limit: v.optional(v.number()),

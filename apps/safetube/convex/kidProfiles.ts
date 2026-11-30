@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query, internalMutation, type MutationCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { DataModel, Id } from "./_generated/dataModel";
 import { requireOwner, requireProfileOwner } from "./identity";
 import { hashPin, verifyPin, isHashedPin } from "./safeAuth";
 import { signKidSession } from "./kidSession";
@@ -28,6 +28,27 @@ export const getKidProfiles = query({
   },
 });
 
+/**
+ * What a kid screen may see of a profile: enough to draw the picker and apply
+ * the per-kid switches. NOT the parent's userId, the PIN (or its hash), lockout
+ * counters, or legacy fields — this is served to anyone holding the family code.
+ * Shared by getKidProfilesByFamilyCode and kidPass.redeemKidPass so a profile
+ * looks the same whichever way the kid arrived.
+ */
+export function kidFacingProfile(p: DataModel["kidProfiles"]["document"]) {
+  return {
+    _id: p._id,
+    name: p.name,
+    icon: p.icon,
+    avatar: p.avatar,
+    color: p.color,
+    hasPin: Boolean(p.pin),
+    shortsEnabled: p.shortsEnabled,
+    requestsEnabled: p.requestsEnabled,
+    videoPaused: p.videoPaused,
+  };
+}
+
 // Get kid profiles by family code (for kid access)
 export const getKidProfilesByFamilyCode = query({
   args: { familyCode: v.string() },
@@ -54,13 +75,13 @@ export const getKidProfilesByFamilyCode = query({
       .withIndex("by_user", (q) => q.eq("userId", user._id))
       .collect();
 
-    // Never ship the PIN (or its hash) to the kid client — the kid side only
-    // needs to know whether a PIN gate exists. Verification happens
-    // server-side via attemptKidPin.
+    // Never ship the PIN (or its hash) or the parent's id to the kid client —
+    // the kid side only needs to know whether a PIN gate exists. Verification
+    // happens server-side via attemptKidPin.
     return {
       profiles: profiles
         .sort((a, b) => a.createdAt - b.createdAt)
-        .map(({ pin, ...rest }) => ({ ...rest, hasPin: Boolean(pin) })),
+        .map(kidFacingProfile),
       isTrialExpired: false,
     };
   },

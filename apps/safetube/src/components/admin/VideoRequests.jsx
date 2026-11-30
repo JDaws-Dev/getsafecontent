@@ -185,6 +185,7 @@ export default function VideoRequests({ userId }) {
         description: request.description || '',
         subscriberCount: request.subscriberCount || '',
         recentVideoTitles: channelVideos.slice(0, 20).map(v => v.title || '').filter(Boolean),
+        userToken: token ?? undefined,
       });
       setChannelReview(result.review);
     } catch (err) {

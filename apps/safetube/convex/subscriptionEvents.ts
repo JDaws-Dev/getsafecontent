@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { internalMutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 
 // Log subscription event (internal - called from webhook handler)
 export const logEvent = internalMutation({
@@ -27,7 +27,8 @@ export const logEvent = internalMutation({
 });
 
 // Get recent subscription events (for admin dashboard debugging)
-export const getRecentEvents = query({
+// Internal-only: was a public dump of every customer's billing events + emails.
+export const getRecentEvents = internalQuery({
   args: {
     limit: v.optional(v.number()),
   },
@@ -43,7 +44,8 @@ export const getRecentEvents = query({
 });
 
 // Get events for a specific email
-export const getEventsByEmail = query({
+// Internal-only: was a public lookup of anyone's billing history by email.
+export const getEventsByEmail = internalQuery({
   args: {
     email: v.string(),
   },

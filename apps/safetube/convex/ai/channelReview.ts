@@ -1,6 +1,7 @@
 import { v } from "convex/values";
-import { action, query, mutation } from "../_generated/server";
-import { api } from "../_generated/api";
+import { action, internalQuery, internalMutation } from "../_generated/server";
+import { internal } from "../_generated/api";
+import { requireParentToken } from "../identity";
 
 // Review a YouTube channel based on its metadata and recent videos
 export const reviewChannel = action({
@@ -11,16 +12,20 @@ export const reviewChannel = action({
     subscriberCount: v.optional(v.string()),
     // Recent video titles to analyze
     recentVideoTitles: v.array(v.string()),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Parent-only: each uncached review is a paid OpenAI call, so an
+    // anonymous caller could run up the bill.
+    await requireParentToken(args.userToken);
     // CHECK CACHE FIRST
-    const cached = await ctx.runQuery(api.ai.channelReview.getCachedReview, {
+    const cached = await ctx.runQuery(internal.ai.channelReview.getCachedReview, {
       channelId: args.channelId,
     });
 
     if (cached) {
       console.log(`[Channel Review] Cache hit! Reusing review for ${args.channelTitle}`);
-      await ctx.runMutation(api.ai.channelReview.updateCacheStats, {
+      await ctx.runMutation(internal.ai.channelReview.updateCacheStats, {
         cacheId: cached._id,
       });
       return {
@@ -206,7 +211,7 @@ If the channel appears to be clearly kid-friendly with no concerns, return an em
       console.log(`[Channel Review] Review complete. Recommendation: ${review.recommendation}. extras: communityNotes=${(review.parentCommunityNotes || []).length} controversies=${(review.knownControversies || []).length} csm=${review.commonSenseMediaRating ?? "null"}`);
 
       // SAVE TO CACHE
-      const cacheId = await ctx.runMutation(api.ai.channelReview.saveToCache, {
+      const cacheId = await ctx.runMutation(internal.ai.channelReview.saveToCache, {
         channelId: args.channelId,
         channelTitle: args.channelTitle,
         description: args.description,
@@ -237,7 +242,8 @@ If the channel appears to be clearly kid-friendly with no concerns, return an em
 });
 
 // Query to get cached channel review
-export const getCachedReview = query({
+// Internal-only: was public (anyone could read/poison/wipe the review cache).
+export const getCachedReview = internalQuery({
   args: { channelId: v.string() },
   handler: async (ctx, args) => {
     return await ctx.db
@@ -248,7 +254,8 @@ export const getCachedReview = query({
 });
 
 // Mutation to save to cache
-export const saveToCache = mutation({
+// Internal-only: was public (anyone could read/poison/wipe the review cache).
+export const saveToCache = internalMutation({
   args: {
     channelId: v.string(),
     channelTitle: v.string(),
@@ -278,7 +285,8 @@ export const saveToCache = mutation({
 });
 
 // Mutation to update cache stats
-export const updateCacheStats = mutation({
+// Internal-only: was public (anyone could read/poison/wipe the review cache).
+export const updateCacheStats = internalMutation({
   args: { cacheId: v.id("channelReviewCache") },
   handler: async (ctx, args) => {
     const cache = await ctx.db.get(args.cacheId);
@@ -292,7 +300,8 @@ export const updateCacheStats = mutation({
 });
 
 // Query to get cache statistics
-export const getCacheStats = query({
+// Internal-only: was public (anyone could read/poison/wipe the review cache).
+export const getCacheStats = internalQuery({
   handler: async (ctx) => {
     const allCached = await ctx.db.query("channelReviewCache").collect();
 
@@ -319,7 +328,8 @@ export const getCacheStats = query({
 });
 
 // Mutation to clear a cached review
-export const clearCachedReview = mutation({
+// Internal-only: was public (anyone could read/poison/wipe the review cache).
+export const clearCachedReview = internalMutation({
   args: { channelId: v.string() },
   handler: async (ctx, args) => {
     const cached = await ctx.db
@@ -336,7 +346,8 @@ export const clearCachedReview = mutation({
 });
 
 // Mutation to clear all cached reviews
-export const clearAllCache = mutation({
+// Internal-only: was public (anyone could read/poison/wipe the review cache).
+export const clearAllCache = internalMutation({
   args: {},
   handler: async (ctx) => {
     const allCached = await ctx.db.query("channelReviewCache").collect();

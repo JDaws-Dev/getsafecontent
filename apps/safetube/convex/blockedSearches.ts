@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalQuery, mutation, query } from "./_generated/server";
+import { requireOwner } from "./identity";
 
 /**
  * Log a blocked search attempt when a kid searches for inappropriate content.
@@ -22,8 +23,9 @@ export const logBlockedSearch = mutation({
     await ctx.db.insert("blockedSearches", {
       userId: kidProfile.userId,
       kidProfileId: args.kidProfileId,
-      query: args.query,
-      blockedKeyword: args.blockedKeyword,
+      // Kid-path, unauthenticated: cap what a caller can store.
+      query: args.query.slice(0, 200),
+      blockedKeyword: args.blockedKeyword.slice(0, 100),
       timestamp: Date.now(),
     });
 
@@ -39,9 +41,12 @@ export const getBlockedSearches = query({
     userId: v.id("users"),
     limit: v.optional(v.number()),
     kidProfileId: v.optional(v.id("kidProfiles")),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const limit = args.limit || 50;
+    // Parent-only: was an open read of what any family's kids searched for.
+    await requireOwner(ctx, args.userToken, args.userId, "blockedSearches.getBlockedSearches");
+    const limit = Math.min(Math.max(1, args.limit || 50), 500);
 
     // Get all blocked searches for this user, ordered by most recent
     let searches = await ctx.db
@@ -83,8 +88,10 @@ export const getBlockedSearches = query({
 export const getTodayBlockedCount = query({
   args: {
     userId: v.id("users"),
+    userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId, "blockedSearches.getTodayBlockedCount");
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
     const startTimestamp = startOfDay.getTime();
@@ -102,7 +109,8 @@ export const getTodayBlockedCount = query({
 /**
  * Get recent blocked searches for a user (for notifications/alerts).
  */
-export const getRecentBlockedSearches = query({
+// Internal-only: no client callers.
+export const getRecentBlockedSearches = internalQuery({
   args: {
     userId: v.id("users"),
     limit: v.optional(v.number()),
