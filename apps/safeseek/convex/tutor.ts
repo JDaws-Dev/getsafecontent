@@ -12,12 +12,17 @@ import { classifyIntent } from "./ai/intentClassifier";
 export const sendMessage = action({
   args: {
     kidProfileId: v.id("kidProfiles"),
-    messages: v.array(v.object({ role: v.string(), content: v.string() })),
+    // DEPRECATED and IGNORED. The conversation so far is read from the saved
+    // transcript on the server. It used to come from here, which let a caller
+    // put any "tutor" or "system"-ish turn into the model's context unchecked
+    // and overwrite the saved transcript the parent reads. Still accepted so an
+    // older cached kid screen keeps working.
+    messages: v.optional(v.array(v.object({ role: v.string(), content: v.string() }))),
     newMessage: v.string(),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<any> => {
     // Get kid profile
-    const kidProfile = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const kidProfile = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
 
@@ -58,7 +63,7 @@ export const sendMessage = action({
     }
 
     // Rate limit check
-    const rateCheck = await ctx.runMutation(api.rateLimit.checkAndRecord, {
+    const rateCheck = await ctx.runMutation(internal.rateLimit.checkAndRecord, {
       userId: kidProfile.userId,
       action: "tutor",
     });
@@ -157,8 +162,29 @@ SAFETY:
       };
     }
 
-    // Also check conversation history for gradual manipulation
-    for (const msg of args.messages) {
+    // The conversation so far comes from the SAVED transcript, never from the
+    // client. Same window the kid screen resumes from (a session touched in the
+    // last day); older than that is a new conversation.
+    const RESUME_WINDOW_MS = 24 * 60 * 60 * 1000;
+    const HISTORY_TURNS_FOR_MODEL = 30;
+    let savedHistory: Array<{ role: string; content: string; timestamp: number }> = [];
+    try {
+      const latest = await ctx.runQuery(internal.tutorSessions.getLatestSessionInternal, {
+        kidProfileId: args.kidProfileId,
+      });
+      if (latest && Date.now() - latest.lastMessageAt < RESUME_WINDOW_MS) {
+        savedHistory = (latest.messages || []).filter(
+          (m: { role: string }) => m.role === "kid" || m.role === "tutor",
+        );
+      }
+    } catch (err) {
+      // No history is a worse conversation, not a broken one.
+      console.warn("[tutor] could not load saved transcript:", err);
+    }
+
+    // Saved kid turns already passed this check when they were sent; checking
+    // them again still catches a pattern added since.
+    for (const msg of savedHistory) {
       if (msg.role === "kid") {
         const historyCheck = detectPromptInjection(msg.content);
         if (!historyCheck.safe) {
@@ -262,8 +288,10 @@ RIGHT NOW — this message suggests worry about food, weight, or body. For this 
       { role: "system", content: systemPrompt + supportiveAddendum },
     ];
 
-    // Add conversation history (sanitize each kid message)
-    for (const msg of args.messages) {
+    // Add the saved conversation (sanitize each kid message). Only "kid" and
+    // "tutor" turns exist in a saved transcript; anything else was filtered out
+    // above.
+    for (const msg of savedHistory.slice(-HISTORY_TURNS_FOR_MODEL)) {
       openaiMessages.push({
         role: msg.role === "kid" ? "user" : "assistant",
         content: msg.role === "kid" ? sanitizeQuery(msg.content) : msg.content,
@@ -320,11 +348,13 @@ RIGHT NOW — this message suggests worry about food, weight, or body. For this 
 
     // Save to tutor session
     try {
+      // Saved transcript + this exchange. The client's copy of the
+      // conversation is never written back.
       const allMessages = [
-        ...args.messages.map((m) => ({
+        ...savedHistory.map((m) => ({
           role: m.role,
           content: m.content,
-          timestamp: Date.now() - 1000,
+          timestamp: m.timestamp,
         })),
         { role: "kid", content: args.newMessage, timestamp: Date.now() },
         { role: "tutor", content: finalContent, timestamp: Date.now() },

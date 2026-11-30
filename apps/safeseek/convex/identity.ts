@@ -148,3 +148,27 @@ export const syncIdentityFromToken = mutation({
     return { synced: true as const, familyCode: row.familyCode ?? null, changed: false };
   },
 });
+
+/**
+ * Kid-path pairing check: does this kid profile belong to the family with this
+ * family code? The kid screen knows both (the code it was opened with and the
+ * kid that was picked), so requiring the pair means a kid profile id on its
+ * own (from a log, a shared link, a guessed id) is not enough to read a kid's
+ * data. Returns the profile, or null when the pair doesn't match. Never throws.
+ *
+ * This is NOT authentication — the family code is the kid door's only secret
+ * until kids get their own scoped session token.
+ */
+export async function profileForFamilyCode(
+  ctx: { db: Db },
+  familyCode: string,
+  kidProfileId: Id<"kidProfiles">,
+): Promise<DataModel["kidProfiles"]["document"] | null> {
+  const code = familyCode.toUpperCase().trim();
+  if (!code) return null;
+  const profile = await ctx.db.get(kidProfileId);
+  if (!profile) return null;
+  const owner = await ctx.db.get(profile.userId);
+  if (!owner || !owner.familyCode || owner.familyCode.toUpperCase() !== code) return null;
+  return profile;
+}

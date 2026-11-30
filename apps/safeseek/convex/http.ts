@@ -452,7 +452,7 @@ const adminOrphans = httpAction(async (ctx, request) => {
     }
 
     // Run the orphan detection query
-    const result = await ctx.runQuery(api.orphanDetection.findOrphanedRecords);
+    const result = await ctx.runQuery(internal.orphanDetection.findOrphanedRecords);
 
     // JSON format
     if (format === "json") {

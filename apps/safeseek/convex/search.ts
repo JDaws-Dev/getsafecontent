@@ -7,7 +7,7 @@ import { sanitizeQuery as sanitizeInput, detectPromptInjection, filterResponse }
 import { queryMatchesAllowedTopic } from "./ai/intentClassifier";
 import { runSafetyGate } from "./ai/safetyGate";
 import { SAFETY_GATE_REFS } from "./ai/gateRefs";
-import { normalizeQuery } from "./lib/utils";
+import { normalizeQuery, shortHash } from "./lib/utils";
 
 /**
  * Should we push back on the answering model's refusal?
@@ -99,9 +99,9 @@ export const performSearch = internalAction({
     intentConfidence: v.optional(v.number()),
     intentRationale: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<any> => {
     // Get kid profile
-    const kidProfile = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const kidProfile = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
 
@@ -110,7 +110,7 @@ export const performSearch = internalAction({
     }
 
     // Get parent's search settings
-    const searchSettings = await ctx.runQuery(api.searchQueries.getSearchSettingsInternal, {
+    const searchSettings = await ctx.runQuery(internal.searchQueries.getSearchSettingsInternal, {
       userId: kidProfile.userId,
     });
 
@@ -128,8 +128,20 @@ export const performSearch = internalAction({
     const normalized = normalizeQuery(args.query);
     // profileKey captures all settings that affect the response (including blocked topics)
     const sortedBlocked = [...blockedTopics].sort();
-    const profileKey = [ageGroup, strictness, lexileLevel, ...accessibilityNeeds.sort(), "bt:" + sortedBlocked.join(",")].join("|");
-    const cacheResult = await ctx.runQuery(api.searchCache.checkCache, {
+    // Parent instructions and allowed topics are free text that goes into the
+    // prompt, so a hash of them is part of the key — otherwise one family's
+    // instructions would shape the cached answer every other family gets.
+    // Appended only when present, so keys for everyone else are unchanged.
+    const promptExtras = [customInstructions.trim(), [...allowedTopics].sort().join(",")].join("\n");
+    const profileKey = [
+      ageGroup,
+      strictness,
+      lexileLevel,
+      ...accessibilityNeeds.sort(),
+      "bt:" + sortedBlocked.join(","),
+      ...(promptExtras.trim() ? ["px:" + shortHash(promptExtras)] : []),
+    ].join("|");
+    const cacheResult = await ctx.runQuery(internal.searchCache.checkCache, {
       normalizedQuery: normalized,
       ageGroup,
       strictness,
@@ -445,7 +457,7 @@ RESPOND WITH VALID JSON ONLY (no markdown, no code fences):
       const canRequest = (kidProfile as any).allowTopicRequests !== false;
       let alreadyRequested = false;
       if (canRequest) {
-        alreadyRequested = await ctx.runQuery(api.topicRequests.hasPendingRequest, {
+        alreadyRequested = await ctx.runQuery(internal.topicRequests.hasPendingRequest, {
           kidProfileId: args.kidProfileId,
           query: args.query.trim(),
         });
@@ -571,9 +583,9 @@ export const searchFromKid = action({
     kidProfileId: v.id("kidProfiles"),
     query: v.string(),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<any> => {
     // Check subscription status before any AI calls
-    const kidProfile = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const kidProfile = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
     if (!kidProfile) {
@@ -677,7 +689,7 @@ export const searchFromKid = action({
     // Rate limit check (before the gate: a flood shouldn't get free classifier
     // calls, and the classifier is the expensive part of screening).
     if (kidProfile) {
-      const rateCheck = await ctx.runMutation(api.rateLimit.checkAndRecord, {
+      const rateCheck = await ctx.runMutation(internal.rateLimit.checkAndRecord, {
         userId: kidProfile.userId,
         action: "search",
       });
@@ -750,7 +762,7 @@ export const expandSection = action({
     subtopic: v.string(),
     currentContent: v.string(),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ content: string }> => {
     // Pre-filter the subtopic and topic for injection attempts
     const sanitizedTopic = sanitizeInput(args.topic);
     const sanitizedSubtopic = sanitizeInput(args.subtopic);
@@ -763,7 +775,7 @@ export const expandSection = action({
       return { content: "I can't help with that question. Try asking something else!" };
     }
 
-    const kidProfile = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const kidProfile = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
     if (!kidProfile) throw new Error("Profile not found");
@@ -773,7 +785,7 @@ export const expandSection = action({
       userId: kidProfile.userId,
     });
     if (!subCheck.allowed) {
-      return { content: subCheck.message };
+      return { content: subCheck.message ?? "Ask your parent to check the SafeStudy account." };
     }
 
     // Time limits. Expanding a section is more kid-facing AI content, so it has
@@ -795,7 +807,7 @@ export const expandSection = action({
     }
 
     // Rate limit check (expand counts as a search action)
-    const rateCheck = await ctx.runMutation(api.rateLimit.checkAndRecord, {
+    const rateCheck = await ctx.runMutation(internal.rateLimit.checkAndRecord, {
       userId: kidProfile.userId,
       action: "search",
     });
@@ -812,23 +824,31 @@ export const expandSection = action({
     // in the same family expanding the same section of the same answer paid
     // twice, and so did the same kid tapping back into it. The deep dive
     // depends only on topic, subtopic and how the child reads.
-    const expandCacheKey = `expand::${normalizeQuery(sanitizedTopic)}::${normalizeQuery(sanitizedSubtopic)}`;
+    // `currentContent` is caller-supplied text that goes into the prompt, so a
+    // hash of it is part of the key: a caller can no longer pick the text that
+    // every other family's "Read more" on this subtopic is written from.
+    const currentContent = (args.currentContent || "").slice(0, 4000);
+    const expandCacheKey = `expand::${normalizeQuery(sanitizedTopic)}::${normalizeQuery(sanitizedSubtopic)}::c=${shortHash(currentContent)}`;
     const expandProfileKey = `${age}:${lexile}:${accessibilityNeeds.slice().sort().join(",")}`;
     const expandAgeGroup = getAgeGroup(age);
     const expandStrictness = kidProfile.contentStrictness || "moderate";
 
-    const cachedExpand = await ctx.runQuery(api.searchCache.checkCache, {
+    const cachedExpand = await ctx.runQuery(internal.searchCache.checkCache, {
       normalizedQuery: expandCacheKey,
       ageGroup: expandAgeGroup,
       strictness: expandStrictness,
       profileKey: expandProfileKey,
     });
-    if (cachedExpand) {
+    // The cached text was filtered against the generating kid's blocked
+    // topics, not this kid's — re-check before serving; on a miss, regenerate.
+    const expandBlocked = kidProfile.blockedTopics || [];
+    if (cachedExpand && filterResponse(cachedExpand.response, expandBlocked).safe) {
       await ctx.runMutation(internal.searchCache.incrementCacheReuse, {
         cacheId: cachedExpand.cacheId,
       });
       return { content: cachedExpand.response };
     }
+    const expandCacheRejected = !!cachedExpand;
 
     let readingInstruction;
     if (lexile !== "auto") {
@@ -860,7 +880,7 @@ export const expandSection = action({
           },
           {
             role: "user",
-            content: `The topic is "${sanitizedTopic}". I already know this about "${sanitizedSubtopic}": "${args.currentContent}". Tell me much more about ${sanitizedSubtopic}. Go deeper with specific details I don't already know.`,
+            content: `The topic is "${sanitizedTopic}". I already know this about "${sanitizedSubtopic}": "${sanitizeInput(currentContent)}". Tell me much more about ${sanitizedSubtopic}. Go deeper with specific details I don't already know.`,
           },
         ],
         temperature: 0,
@@ -885,7 +905,7 @@ export const expandSection = action({
     const cleanedContent = responseCheck.cleaned || expandedContent;
 
     try {
-      await ctx.runMutation(internal.searchCache.writeCache, {
+      if (!expandCacheRejected) await ctx.runMutation(internal.searchCache.writeCache, {
         normalizedQuery: expandCacheKey,
         ageGroup: expandAgeGroup,
         strictness: expandStrictness,

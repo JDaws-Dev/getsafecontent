@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { signKidPass, verifyKidPass } from "./safeAuth";
+import { kidDoorProfile } from "./kidProfiles";
 
 /**
  * Cross-app "kid pass" endpoints — the kid-side twin of the parent Marketing
@@ -15,17 +16,6 @@ import { signKidPass, verifyKidPass } from "./safeAuth";
 
 function secret() {
   return process.env.MARKETING_JWT_SECRET;
-}
-
-/**
- * Strip sensitive fields from a kid profile before returning it to the client.
- * Mirrors sanitizeProfile in kidProfiles.ts so a redeemed pass yields a profile
- * in the exact shape getProfiles ships (pin + rate-limit internals removed,
- * hasPin flag added).
- */
-function sanitizeProfile(profile: Record<string, any>) {
-  const { pin, pinFailedAttempts, pinLockedUntil, ...rest } = profile;
-  return { ...rest, hasPin: !!pin };
 }
 
 /**
@@ -56,7 +46,7 @@ export const mintKidPass = mutation({
 /**
  * Verify an inbound pass and resolve it to THIS app's local kid profile
  * (family code → user → kid matched by name, case-insensitive). Returns the
- * profile in the same shape getProfiles ships (pin stripped, hasPin flag) so
+ * profile in the same shape getKidDoorProfiles ships (pin stripped, hasPin flag) so
  * the client can store it as the kid session with no further round-trip.
  */
 export const redeemKidPass = mutation({
@@ -87,7 +77,8 @@ export const redeemKidPass = mutation({
     return {
       ok: true as const,
       familyCode: claims.fc,
-      profile: sanitizeProfile(match),
+      // Same kid-door shape the profile picker gets (getKidDoorProfiles).
+      profile: kidDoorProfile(match),
     };
   },
 });

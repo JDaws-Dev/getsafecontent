@@ -73,13 +73,12 @@ function localHasAccess(user: Doc<"users">) {
 }
 
 /**
- * Resolve who the sync is for.
+ * Resolve who the sync is for: the verified Marketing JWT claim, ONLY.
  *
- * Prefers the verified Marketing JWT claim so a caller can't sync (and probe the
- * subscription status of) an arbitrary email. Falls back to the client-supplied
- * email when no/invalid token is present, matching the additive-migration
- * posture of identity.requireOwnerSoft — an older frontend build, or a
- * deployment missing MARKETING_JWT_SECRET, still syncs rather than going dark.
+ * This used to fall back to the client-supplied email when there was no valid
+ * token, which let anyone probe whether any email is a SafeStudy customer and
+ * what their subscription status is. The parent dashboard always sends the
+ * token, so the fallback is gone: no verified token, no sync.
  */
 export const resolveSyncTarget = internalQuery({
   args: {
@@ -88,13 +87,13 @@ export const resolveSyncTarget = internalQuery({
   },
   handler: async (ctx, args) => {
     const verified = await resolveStudyIdentity(ctx, args.userToken);
-    if (verified) {
-      return { email: verified.email ?? args.email, verified: true };
+    if (verified?.email) {
+      return { email: verified.email, verified: true };
     }
     if (args.userToken) {
-      console.warn("[verifyCentralAccess] token present but did not verify; falling back to client email");
+      console.warn("[verifyCentralAccess] token present but did not verify; not syncing");
     }
-    return { email: args.email, verified: false };
+    return { email: null, verified: false };
   },
 });
 
@@ -123,8 +122,9 @@ export const getUserByEmailInternal = internalQuery({
 export const verifyCentralAccess = action({
   args: {
     email: v.string(),
-    // Marketing Central JWT (AuthContext's `token`). Optional so a stale
-    // frontend build keeps working — see resolveSyncTarget.
+    // Marketing Central JWT (AuthContext's `token`). Required in practice:
+    // without a verified token nothing is synced or returned (resolveSyncTarget).
+    // `email` is ignored and kept only so the argument list stays compatible.
     userToken: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<{
@@ -137,7 +137,15 @@ export const verifyCentralAccess = action({
       email: args.email,
       userToken: args.userToken,
     });
-    const email = target.email;
+    if (!target.email) {
+      return {
+        hasAccess: false,
+        reason: "not_signed_in",
+        subscriptionStatus: null,
+        cached: false,
+      };
+    }
+    const email: string = target.email;
 
     const user = await ctx.runQuery(internal.userSync.getUserByEmailInternal, { email });
 

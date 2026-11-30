@@ -986,9 +986,10 @@ export default function AdminDashboard() {
   }, [isAuthenticated, isLoading, navigate]);
 
   // Convex queries
+  // The signed-in parent's own row, resolved from the login token server-side.
   const userData = useQuery(
     api.users.getUser,
-    user?.email ? { email: user.email } : 'skip'
+    user?.email && token ? { userToken: token } : 'skip'
   );
 
   const kidProfiles = useQuery(
@@ -1066,13 +1067,14 @@ export default function AdminDashboard() {
       !isLoading &&
       isAuthenticated &&
       user?.email &&
+      token &&
       userData === null &&
       !provisionAttempted
     ) {
       console.log('[AdminDashboard] Local user not found for', user.email, '- auto-provisioning...');
       setProvisionAttempted(true);
       createOrUpdateUser({
-        email: user.email,
+        userToken: token,
         name: user.name || user.email.split('@')[0],
       }).then((result) => {
         console.log('[AdminDashboard] Auto-provisioned local user:', result);
@@ -1080,7 +1082,7 @@ export default function AdminDashboard() {
         console.error('[AdminDashboard] Failed to auto-provision local user:', err);
       });
     }
-  }, [isLoading, isAuthenticated, user, userData, provisionAttempted, createOrUpdateUser]);
+  }, [isLoading, isAuthenticated, user, token, userData, provisionAttempted, createOrUpdateUser]);
 
   // Once the local user exists and we hold a verified token, sync the unified
   // family code from the token onto the local row (idempotent, fires once).

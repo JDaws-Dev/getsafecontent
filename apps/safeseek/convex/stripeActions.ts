@@ -1,6 +1,6 @@
 "use node";
 
-import { action } from "./_generated/server";
+import { internalAction } from "./_generated/server";
 import { v } from "convex/values";
 import Stripe from "stripe";
 
@@ -12,7 +12,8 @@ function parentDashboardUrl(): string {
 }
 
 // Create Stripe Checkout Session
-export const createCheckoutSession = action({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+export const createCheckoutSession = internalAction({
   args: {
     email: v.string(),
     priceId: v.string(),
@@ -103,7 +104,9 @@ export const createCheckoutSession = action({
 });
 
 // Create customer portal session for subscription management
-export const createPortalSession = action({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+// As a public action it opened a Stripe billing portal for ANY customer id.
+export const createPortalSession = internalAction({
   args: {
     stripeCustomerId: v.string(),
   },

@@ -15,7 +15,7 @@ import { v } from "convex/values";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { dayKeyForTimezone } from "./timeLimits";
-import { requireOwnerSoft, requireProfileOwnerSoft } from "./identity";
+import { requireOwner, requireProfileOwner } from "./identity";
 import { answersMatch, bumpProgress, previousDay, touchStreak } from "./lessonQueries";
 
 // ---------------------------------------------------------------------------
@@ -32,7 +32,8 @@ export const familyToday = internalQuery({
 });
 
 /** Public version for the kid screen, which knows a profile rather than a user. */
-export const todayForKid = query({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+export const todayForKid = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     const profile = await ctx.db.get(args.kidProfileId);
@@ -118,7 +119,8 @@ export const getWeek = query({
     userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireProfileOwnerSoft(ctx, args.userToken, args.kidProfileId, "progress.getWeek");
+    // Parent screens only (week view, printable records): HARD owner check.
+    await requireProfileOwner(ctx, args.userToken, args.kidProfileId, "progress.getWeek");
     const profile = await ctx.db.get(args.kidProfileId);
     if (!profile) return null;
     const user = await ctx.db.get(profile.userId);
@@ -220,7 +222,8 @@ export const getWeek = query({
 export const getFamilyOverview = query({
   args: { userId: v.id("users"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireOwnerSoft(ctx, args.userToken, args.userId, "progress.getFamilyOverview");
+    // Parent dashboard only: HARD owner check.
+    await requireOwner(ctx, args.userToken, args.userId, "progress.getFamilyOverview");
     const user = await ctx.db.get(args.userId);
     const today = dayKeyForTimezone(user?.timezone);
     const weekStart = lastNDays(today, 7)[0];

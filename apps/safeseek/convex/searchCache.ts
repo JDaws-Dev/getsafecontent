@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, internalMutation } from "./_generated/server";
+import { internalQuery, internalMutation } from "./_generated/server";
 
 // Re-export normalizeQuery from shared utils for backward compatibility
 export { normalizeQuery } from "./lib/utils";
@@ -8,7 +8,7 @@ export { normalizeQuery } from "./lib/utils";
  * Check if a cached response exists for this query+ageGroup+strictness.
  * Returns the cached response string if valid, null otherwise.
  */
-export const checkCache = query({
+export const checkCache = internalQuery({
   args: {
     normalizedQuery: v.string(),
     ageGroup: v.string(),

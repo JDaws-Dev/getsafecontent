@@ -21,9 +21,12 @@
 import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
-import { sanitizeQuery, filterResponse } from "./ai/inputFilter";
+import { filterResponse } from "./ai/inputFilter";
+import { runSafetyGate } from "./ai/safetyGate";
+import { SAFETY_GATE_REFS } from "./ai/gateRefs";
 import { generateMathQuestions, hasMathGenerator } from "./lib/mathProblems";
-import { gradeKeyForProfile, lessonCacheKey } from "./lessonQueries";
+import { cachedLessonPasses, gradeKeyForProfile, lessonCacheKey, SUBJECTS } from "./lessonQueries";
+import { shortHash } from "./lib/utils";
 
 const QUESTIONS_PER_LESSON = 5;
 
@@ -63,7 +66,7 @@ function ageToGrade(ageMin: number): string {
 export const ensureToday = action({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args): Promise<{ created: number; failed: number }> => {
-    const profile = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const profile = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
     if (!profile) return { created: 0, failed: 0 };
@@ -145,6 +148,12 @@ export const ensureToday = action({
 /**
  * Generate one lesson on demand — used by the "pick a topic myself" path and
  * by a retry after a failed generation.
+ *
+ * The topic is typed by the kid, so it goes through the same safety gate as a
+ * search (injection filter, intent classifier, blocked topics, and the
+ * self-harm / eating-disorder concern alert to the parent). Before 2026-11-29
+ * this skipped all of that, had no subscription check and no rate limit, and
+ * put a free-text `subject` straight into the system prompt.
  */
 export const generateOneOff = action({
   args: {
@@ -153,17 +162,55 @@ export const generateOneOff = action({
     topic: v.string(),
   },
   handler: async (ctx, args): Promise<{ lessonId: string | null; error?: string }> => {
-    const profile = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const profile = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
     if (!profile) return { lessonId: null, error: "no_profile" };
 
+    // Only the known subjects ever reach the prompt.
+    if (!(SUBJECTS as readonly string[]).includes(args.subject)) {
+      return { lessonId: null, error: "bad_subject" };
+    }
+    const subject = args.subject;
+
+    const subCheck = await ctx.runQuery(internal.users.checkSubscriptionActive, {
+      userId: profile.userId,
+    });
+    if (!subCheck.allowed) return { lessonId: null, error: "subscription_expired" };
+
     const canStudy = await ctx.runQuery(api.timeLimits.canSearch, {
       kidProfileId: args.kidProfileId,
     });
-    if (!canStudy.canSearch) return { lessonId: null, error: canStudy.reason };
+    if (!canStudy.canSearch) return { lessonId: null, error: canStudy.reason ?? "not_now" };
 
-    const topic = sanitizeQuery(args.topic).slice(0, 120).trim();
+    const rawTopic = args.topic.slice(0, 200).trim();
+    if (rawTopic.length < 2) return { lessonId: null, error: "topic_too_short" };
+
+    // Before the gate: a flood shouldn't get free classifier calls.
+    const rateCheck = await ctx.runMutation(internal.rateLimit.checkAndRecord, {
+      userId: profile.userId,
+      action: "search",
+    });
+    if (!rateCheck.allowed) return { lessonId: null, error: "rate_limited" };
+
+    const gate = await runSafetyGate(ctx, SAFETY_GATE_REFS, {
+      kidProfileId: args.kidProfileId,
+      userId: profile.userId,
+      query: rawTopic,
+      contentStrictness: profile.contentStrictness,
+      blockedTopics: profile.blockedTopics || [],
+      allowedTopics: profile.allowedTopics || [],
+      surface: "lesson",
+      openaiApiKey: process.env.OPENAI_API_KEY,
+      // Record blocks so the parent sees a refused lesson topic next to
+      // refused searches; repetition of a lesson topic is not a search loop.
+      recordBlocks: true,
+      checkRephrase: true,
+      checkLoop: false,
+    });
+    if (!gate.allowed) return { lessonId: null, error: "blocked" };
+
+    const topic = gate.sanitized.slice(0, 120).trim();
     if (topic.length < 2) return { lessonId: null, error: "topic_too_short" };
 
     const gradeKey = gradeKeyForProfile(profile);
@@ -172,7 +219,7 @@ export const generateOneOff = action({
     const lessonId = await ctx.runMutation(internal.lessonQueries.createLesson, {
       kidProfileId: args.kidProfileId,
       userId: profile.userId,
-      subject: args.subject,
+      subject,
       topic,
       day,
       gradeKey,
@@ -182,7 +229,7 @@ export const generateOneOff = action({
       await ctx.runAction(internal.lessons.generateBody, {
         lessonId,
         kidProfileId: args.kidProfileId,
-        subject: args.subject,
+        subject,
         topic,
         gradeKey,
         seed: `${args.kidProfileId}:${topic}:${day}`,
@@ -205,20 +252,36 @@ export const generateOneOff = action({
  * generation left an empty lesson behind forever — invisible to the kid, but
  * counted as "assigned" in the parent's week view, so their record showed work
  * that was never set.
+ *
+ * The caller must name the kid the lesson belongs to (the kid screen always
+ * knows it), and the family's subscription and rate limit apply — this spends
+ * money on the model like any other generation.
  */
 export const regenerate = action({
-  args: { lessonId: v.id("lessons") },
+  args: { lessonId: v.id("lessons"), kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args): Promise<{ ok: boolean; error?: string }> => {
     const lesson = await ctx.runQuery(api.lessonQueries.getLesson, {
       lessonId: args.lessonId,
     });
     if (!lesson) return { ok: false, error: "not_found" };
+    if (lesson.kidProfileId !== args.kidProfileId) return { ok: false, error: "not_found" };
     if (lesson.status === "complete") return { ok: false, error: "already_complete" };
+
+    const subCheck = await ctx.runQuery(internal.users.checkSubscriptionActive, {
+      userId: lesson.userId,
+    });
+    if (!subCheck.allowed) return { ok: false, error: "subscription_expired" };
 
     const canStudy = await ctx.runQuery(api.timeLimits.canSearch, {
       kidProfileId: lesson.kidProfileId,
     });
     if (!canStudy.canSearch) return { ok: false, error: canStudy.reason ?? "not_now" };
+
+    const rateCheck = await ctx.runMutation(internal.rateLimit.checkAndRecord, {
+      userId: lesson.userId,
+      action: "search",
+    });
+    if (!rateCheck.allowed) return { ok: false, error: "rate_limited" };
 
     try {
       await ctx.runAction(internal.lessons.generateBody, {
@@ -254,16 +317,36 @@ export const generateBody = internalAction({
     seed: v.string(),
   },
   handler: async (ctx, args): Promise<void> => {
-    const profile = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const profile = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
     if (!profile) throw new Error("Kid profile not found");
 
-    const cacheKey = lessonCacheKey(args.topic, args.subject, args.gradeKey);
+    // Accessibility notes are parent-typed text that goes into the prompt, so
+    // they are part of the shared key (hashed). Empty = the plain key.
+    const accessibilityKey = (profile.accessibilityNeeds || [])
+      .map((a: string) => a.toLowerCase().trim())
+      .filter(Boolean)
+      .sort()
+      .join("|");
+    const cacheKey = lessonCacheKey(
+      args.topic,
+      args.subject,
+      args.gradeKey,
+      accessibilityKey ? shortHash(accessibilityKey) : undefined,
+    );
 
     // --- Cache hit: free, instant, and identical for every family at this grade
     const cached = await ctx.runQuery(internal.lessonQueries.getCachedLesson, { cacheKey });
-    if (cached) {
+    // A cached body was filtered against the blocked topics of the kid who
+    // generated it, not this kid's. Re-check it against this kid's list; on a
+    // miss, fall through and write a fresh one for them.
+    let cacheRejected = false;
+    if (cached && !cachedLessonPasses(cached.content, cached.questions, profile.blockedTopics || [])) {
+      console.warn("[lessons] cached lesson hit failed this kid's blocked-topic filter; regenerating");
+      cacheRejected = true;
+    }
+    if (cached && !cacheRejected) {
       // Math questions are still regenerated per kid so two siblings don't get
       // the identical five sums — only the explainer is shared.
       const mathQuestions =
@@ -388,18 +471,37 @@ RULES:
 
     // The same response filter every other kid-facing model output goes
     // through. A lesson is not exempt because a parent chose the topic.
+    // Every string is checked, questions included, and every string has any
+    // URL stripped (filterResponse's `.cleaned`) before it is stored or shown.
     const flat = [content.intro, ...content.sections.map((s) => `${s.heading} ${s.body}`)].join(" ");
     const check = filterResponse(flat, profile.blockedTopics || []);
     if (!check.safe) {
       console.warn(`[lessons] generated lesson filtered: ${check.reason}`);
       throw new Error("Lesson content did not pass the safety filter");
     }
+    content.intro = stripUrls(content.intro);
+    content.sections = content.sections.map((s) => ({
+      heading: stripUrls(s.heading),
+      body: stripUrls(s.body),
+    }));
+    content.keyPoints = content.keyPoints.map(stripUrls);
 
     const questions: LessonQuestion[] = mathQuestions
       ? (mathQuestions as LessonQuestion[])
-      : normalizeQuestions(parsed.questions);
+      : normalizeQuestions(parsed.questions).map(cleanQuestion);
 
     if (questions.length === 0) throw new Error("Lesson response had no usable questions");
+
+    if (!mathQuestions) {
+      const qFlat = questions
+        .map((q) => [q.prompt, ...(q.choices || []), q.answer, q.explanation].join(" "))
+        .join(" ");
+      const qCheck = filterResponse(qFlat, profile.blockedTopics || []);
+      if (!qCheck.safe) {
+        console.warn(`[lessons] generated questions filtered: ${qCheck.reason}`);
+        throw new Error("Lesson questions did not pass the safety filter");
+      }
+    }
 
     await ctx.runMutation(internal.lessonQueries.attachLessonBody, {
       lessonId: args.lessonId,
@@ -408,7 +510,10 @@ RULES:
     });
 
     // Cache the explainer (and the model's questions, when it wrote them) for
-    // every other family at this grade. Nothing kid-specific goes in.
+    // every other family at this grade. Nothing kid-specific goes in. A body
+    // written because the shared one failed THIS kid's blocked topics is not
+    // written back over it.
+    if (cacheRejected) return;
     await ctx.runMutation(internal.lessonQueries.putCachedLesson, {
       cacheKey,
       content: JSON.stringify(content),
@@ -457,6 +562,25 @@ function normalizeQuestions(input: unknown): LessonQuestion[] {
   }
 
   return out;
+}
+
+/** filterResponse's URL stripping for one string (safe text passes through). */
+function stripUrls(text: string): string {
+  const r = filterResponse(text, []);
+  return r.safe && r.cleaned ? r.cleaned : text;
+}
+
+function cleanQuestion(q: LessonQuestion): LessonQuestion {
+  const choices = q.choices?.map(stripUrls);
+  const answer = stripUrls(q.answer);
+  return {
+    ...q,
+    prompt: stripUrls(q.prompt),
+    choices,
+    // Cleaned the same way as the choices, so it still matches one of them.
+    answer,
+    explanation: stripUrls(q.explanation),
+  };
 }
 
 /** The family's current day key, resolved server-side. */

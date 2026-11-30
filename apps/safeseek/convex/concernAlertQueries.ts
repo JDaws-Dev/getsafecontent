@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation } from "./_generated/server";
-import { requireOwnerSoft, requireProfileOwner } from "./identity";
+import { requireOwner, requireProfileOwner } from "./identity";
 
 /**
  * Parent-facing query: list concern alerts for the parent dashboard.
@@ -14,10 +14,10 @@ export const listForUser = query({
   },
   handler: async (ctx, args) => {
     // These rows carry a child's own words at the worst moment they have had
-    // on the product. Soft for now (warn + allow) only because it matches how
-    // every other parent read in this app is staged; it should go hard as soon
-    // as the dashboard reliably threads the token.
-    await requireOwnerSoft(ctx, args.userToken, args.userId, "concernAlertQueries.listForUser");
+    // on the product. HARD check: the soft one let a tokenless caller read any
+    // family's self-harm / eating-disorder alerts by account id. The parent
+    // dashboard always passes the token.
+    await requireOwner(ctx, args.userToken, args.userId, "concernAlertQueries.listForUser");
     const all = await ctx.db
       .query("kidConcernAlerts")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))

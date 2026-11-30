@@ -1,4 +1,4 @@
-import { internalMutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 
 /**
  * Orphan Detection System for SafeStudy
@@ -25,7 +25,9 @@ export interface OrphanedRecord {
 /**
  * Find all orphaned records in the database
  */
-export const findOrphanedRecords = query({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+// The admin HTTP endpoint (key-gated) calls it via internal.
+export const findOrphanedRecords = internalQuery({
   args: {},
   handler: async (ctx): Promise<{
     totalOrphans: number;

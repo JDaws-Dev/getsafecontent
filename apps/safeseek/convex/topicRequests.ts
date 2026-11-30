@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query, internalQuery } from "./_generated/server";
 import { requireOwner } from "./identity";
 
 /**
@@ -162,7 +162,8 @@ export const getPendingCount = query({
 /**
  * Check if a pending request already exists for a given kid + query
  */
-export const hasPendingRequest = query({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+export const hasPendingRequest = internalQuery({
   args: {
     kidProfileId: v.id("kidProfiles"),
     query: v.string(),
@@ -187,7 +188,8 @@ export const hasPendingRequest = query({
  * Get recently approved requests for a kid (last 7 days)
  * Used to show "Your parent approved!" notification on kid's search page
  */
-export const getRecentlyApproved = query({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+export const getRecentlyApproved = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;

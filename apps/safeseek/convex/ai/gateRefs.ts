@@ -9,7 +9,21 @@
 
 import { internal } from "../_generated/api";
 
-export const SAFETY_GATE_REFS = {
+// Explicitly typed (the gate itself takes these as `any`): leaving the type to
+// inference makes it depend on the whole generated API, which includes the
+// actions that import this file — a cycle the type checker gives up on.
+type GateRefName =
+  | "intentCacheGet"
+  | "intentCachePut"
+  | "insertBlockedSearch"
+  | "recordConcernAlert"
+  | "getRecentConcernBlocks"
+  | "getRecentQueriesForLoopCheck"
+  | "sendParentEmail"
+  | "noteClassifierDegraded"
+  | "sendClassifierDownAlert";
+
+export const SAFETY_GATE_REFS: Record<GateRefName, any> = {
   intentCacheGet: internal.intentCache.get,
   intentCachePut: internal.intentCache.put,
   insertBlockedSearch: internal.searchQueries.insertBlockedSearch,

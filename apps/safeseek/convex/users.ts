@@ -2,6 +2,8 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { cascadeDeleteKidProfile, cascadeDeleteUser } from "./lib/cascadeDelete";
+import { requireOwner } from "./identity";
+import { verifyMarketingToken } from "./safeAuth";
 
 // Generate a random 6-character family code
 function generateFamilyCode(): string {
@@ -30,33 +32,61 @@ async function generateUniqueFamilyCode(ctx: any): Promise<string> {
   throw new Error("Failed to generate unique family code after 10 attempts");
 }
 
-// Get user by email
-export const getUser = query({
-  args: { email: v.string() },
-  handler: async (ctx, args) => {
-    const email = args.email.toLowerCase().trim();
-    let user = await ctx.db
+/**
+ * Resolve the caller's verified email from their Marketing login token.
+ * Null when the token is missing, invalid or expired.
+ */
+async function verifiedEmail(userToken: string | undefined): Promise<string | null> {
+  if (!userToken) return null;
+  const verified = await verifyMarketingToken(userToken, process.env.MARKETING_JWT_SECRET);
+  return verified?.email ?? null;
+}
+
+/** Look a user row up by email: normalized first, then as given. */
+async function userByEmail(ctx: any, rawEmail: string) {
+  const email = rawEmail.toLowerCase().trim();
+  let user = await ctx.db
+    .query("users")
+    .withIndex("email", (q: any) => q.eq("email", email))
+    .first();
+  if (!user && email !== rawEmail) {
+    user = await ctx.db
       .query("users")
-      .withIndex("email", (q) => q.eq("email", email))
+      .withIndex("email", (q: any) => q.eq("email", rawEmail))
       .first();
+  }
+  return user;
+}
 
-    // Fallback: try original case if normalized didn't match
-    if (!user && email !== args.email) {
-      user = await ctx.db
-        .query("users")
-        .withIndex("email", (q) => q.eq("email", args.email))
-        .first();
-    }
-
+/**
+ * The signed-in parent's own account row, for the parent dashboard.
+ *
+ * Takes the parent's login token, never an email: this used to take any email
+ * and return that account's whole row (Stripe ids, parent PIN hash, family
+ * code) to anyone who asked. Returns only the fields the dashboard draws.
+ * Null when there's no valid token or no row yet (the dashboard then
+ * provisions one through createOrUpdateUser).
+ */
+export const getUser = query({
+  args: { userToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const email = await verifiedEmail(args.userToken);
+    if (!email) return null;
+    const user = await userByEmail(ctx, email);
     if (!user) return null;
 
     // Check if trial has expired
     const isTrialExpired = user.subscriptionStatus === "trial" &&
-      user.trialEndsAt &&
+      !!user.trialEndsAt &&
       Date.now() > user.trialEndsAt;
 
     return {
-      ...user,
+      _id: user._id,
+      name: user.name,
+      familyCode: user.familyCode,
+      subscriptionStatus: user.subscriptionStatus,
+      trialEndsAt: user.trialEndsAt,
+      onboardingComplete: user.onboardingComplete,
       isTrialExpired,
     };
   },
@@ -83,60 +113,58 @@ export const getUserByFamilyCode = query({
 
     if (!user) return null;
 
+    // Kid door: only "this family exists". The kid screen reads its profiles
+    // with getKidDoorProfiles(familyCode); it no longer needs the account id.
     return {
-      _id: user._id,
       familyCode: user.familyCode,
     };
   },
 });
 
-// Create or update user by email (upsert)
+/**
+ * Create the signed-in parent's local account row if it doesn't exist yet
+ * (the dashboard calls this when getUser comes back empty). The email comes
+ * from the verified login token, never from the caller.
+ *
+ * This used to take any email plus a promo code: anyone could look up any
+ * account's id by email, create accounts for other people's emails (which
+ * also sent them welcome emails), and turn any existing account into a
+ * lifetime one with a hard-coded code. Promo codes are applied by the
+ * marketing site through the admin provisioning endpoint, not here; `promoCode`
+ * is still accepted (and ignored) so the argument list stays compatible.
+ */
 export const createOrUpdateUser = mutation({
   args: {
-    email: v.string(),
+    userToken: v.optional(v.string()),
     name: v.optional(v.string()),
     promoCode: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    // Valid lifetime promo codes
-    const lifetimeCodes = ["DAWSFRIEND", "DEWITT"];
-    const hasValidPromo = args.promoCode && lifetimeCodes.includes(args.promoCode.toUpperCase());
+    const email = await verifiedEmail(args.userToken);
+    if (!email) throw new Error("Please sign in again.");
 
-    // Check if user exists
-    const existing = await ctx.db
-      .query("users")
-      .withIndex("email", (q) => q.eq("email", args.email))
-      .first();
-
-    if (existing) {
-      // If valid promo code provided, upgrade to lifetime
-      if (hasValidPromo) {
-        await ctx.db.patch(existing._id, {
-          subscriptionStatus: "lifetime",
-        });
-      }
-      return existing._id;
-    }
+    const existing = await userByEmail(ctx, email);
+    if (existing) return existing._id;
 
     // Generate unique family code
     const familyCode = await generateUniqueFamilyCode(ctx);
 
-    // Create new user with 7-day trial (or lifetime if valid promo code)
+    // Create new user with 7-day trial
     const now = Date.now();
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
 
     const userId = await ctx.db.insert("users", {
-      email: args.email,
+      email,
       name: args.name,
       familyCode,
-      subscriptionStatus: hasValidPromo ? "lifetime" : "trial",
-      trialEndsAt: hasValidPromo ? undefined : now + sevenDaysMs,
+      subscriptionStatus: "trial",
+      trialEndsAt: now + sevenDaysMs,
       createdAt: now,
     });
 
     // Schedule welcome emails from backend
     await ctx.scheduler.runAfter(0, internal.emails.sendTrialSignupEmails, {
-      userEmail: args.email,
+      userEmail: email,
       userName: args.name || "there",
     });
 
@@ -355,18 +383,21 @@ export const deleteUserInternal = internalMutation({
   },
 });
 
-// Mark onboarding as complete for a user
+// Mark onboarding as complete for the signed-in parent (hard owner check).
 export const completeOnboarding = mutation({
-  args: { userId: v.id("users") },
+  args: { userId: v.id("users"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    await requireOwner(ctx, args.userToken, args.userId, "users.completeOnboarding");
     await ctx.db.patch(args.userId, {
       onboardingComplete: true,
     });
   },
 });
 
-// Set user timezone
-export const setTimezone = mutation({
+// Set user timezone. Internal-only: nothing in the app calls it, and as a
+// public mutation it let anyone set any family's timezone (which moves their
+// day boundary, allowed hours and streaks).
+export const setTimezone = internalMutation({
   args: {
     userId: v.id("users"),
     timezone: v.string(),
@@ -401,8 +432,9 @@ export const grantLifetime = internalMutation({
   },
 });
 
-// Set parent PIN
-export const setParentPin = mutation({
+// Set parent PIN. Internal-only: no caller, and as a public mutation anyone
+// could overwrite any family's parent PIN.
+export const setParentPin = internalMutation({
   args: {
     userId: v.id("users"),
     pinHash: v.string(),
@@ -414,8 +446,9 @@ export const setParentPin = mutation({
   },
 });
 
-// Verify parent PIN
-export const verifyParentPin = query({
+// Read the parent PIN hash. Internal-only: no caller, and as a public query it
+// handed any family's parent PIN hash to anyone with their account id.
+export const verifyParentPin = internalQuery({
   args: {
     userId: v.id("users"),
   },

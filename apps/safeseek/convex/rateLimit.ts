@@ -1,8 +1,11 @@
 import { v } from "convex/values";
-import { query, mutation, internalMutation } from "./_generated/server";
+import { internalQuery, internalMutation } from "./_generated/server";
 
 /**
  * Server-side rate limiting for AI-powered actions.
+ *
+ * Internal-only: these were public, so anyone could call record/checkAndRecord
+ * with another family's userId and lock that family out of AI for an hour.
  *
  * Limits per user per action (sliding window):
  *   - search:   10 requests / 60s
@@ -24,7 +27,7 @@ const RATE_LIMITS: Record<string, { maxRequests: number; windowMs: number }> = {
  *
  * Returns { allowed: true } or { allowed: false, retryAfter: <ms> }.
  */
-export const check = query({
+export const check = internalQuery({
   args: {
     userId: v.id("users"),
     action: v.string(),
@@ -63,7 +66,7 @@ export const check = query({
  * Record a new request timestamp for rate limiting.
  * Creates the record if it doesn't exist, appends + prunes if it does.
  */
-export const record = mutation({
+export const record = internalMutation({
   args: {
     userId: v.id("users"),
     action: v.string(),
@@ -102,7 +105,7 @@ export const record = mutation({
  * Checks both the per-action limit AND the global hourly limit.
  * Returns { allowed: true } or { allowed: false, retryAfter, message }.
  */
-export const checkAndRecord = mutation({
+export const checkAndRecord = internalMutation({
   args: {
     userId: v.id("users"),
     action: v.string(),

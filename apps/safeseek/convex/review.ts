@@ -20,7 +20,7 @@
  */
 
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query, internalMutation, internalQuery } from "./_generated/server";
 import { answersMatch } from "./lessonQueries";
 import { dayKeyForTimezone } from "./timeLimits";
 import { bumpProgress, touchStreak } from "./lessonQueries";
@@ -67,7 +67,8 @@ export const getDueCards = query({
 });
 
 /** Deck health for the kid home screen and the parent's week view. */
-export const getDeckStats = query({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+export const getDeckStats = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     const all = await ctx.db
@@ -179,7 +180,9 @@ export const finishSession = mutation({
  * Add cards by hand — used by "quiz me" and by anything else that produces
  * question/answer pairs worth keeping.
  */
-export const addCards = mutation({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+// As a public mutation anyone could put free text on any kid's review deck.
+export const addCards = internalMutation({
   args: {
     kidProfileId: v.id("kidProfiles"),
     cards: v.array(
@@ -238,7 +241,8 @@ export const addCards = mutation({
 });
 
 /** Parent housekeeping: drop a card that turned out to be a bad question. */
-export const deleteCard = mutation({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+export const deleteCard = internalMutation({
   args: { cardId: v.id("reviewCards"), kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     const card = await ctx.db.get(args.cardId);

@@ -318,10 +318,10 @@ export default function KidSearch() {
     familyCode ? { familyCode } : 'skip'
   );
 
-  // Get kid profiles for this user
+  // Get kid profiles for this family (kid-door view: only what this screen draws)
   const kidProfiles = useQuery(
-    api.kidProfiles.getProfiles,
-    user?._id ? { userId: user._id } : 'skip'
+    api.kidProfiles.getKidDoorProfiles,
+    user && familyCode ? { familyCode } : 'skip'
   );
 
   // Check if kid can search (time limits)
@@ -345,7 +345,10 @@ export default function KidSearch() {
   const kidProfileId = selectedProfile?._id;
   const kidToday = useQuery(api.progress.getKidToday, kidProfileId ? { kidProfileId } : 'skip');
   const todayLessons = useQuery(api.lessonQueries.getTodayLessons, kidProfileId ? { kidProfileId } : 'skip');
-  const latestSession = useQuery(api.tutorSessions.getLatestSession, kidProfileId ? { kidProfileId } : 'skip');
+  const latestSession = useQuery(
+    api.tutorSessions.getLatestSession,
+    kidProfileId && familyCode ? { kidProfileId, familyCode } : 'skip'
+  );
   const ensureToday = useAction(api.lessons.ensureToday);
   const generateOneOff = useAction(api.lessons.generateOneOff);
   const regenerateLesson = useAction(api.lessons.regenerate);
@@ -909,14 +912,10 @@ export default function KidSearch() {
     setTutorLoading(true);
 
     try {
-      // Build conversation history (exclude timestamps for the API)
-      const history = updatedMessages
-        .filter(m => m.role !== 'tutor' || updatedMessages.indexOf(m) > 0) // skip greeting for history
-        .map(m => ({ role: m.role, content: m.content }));
-
+      // The server reads the conversation so far from the saved transcript;
+      // only the new message is sent.
       const result = await sendTutorMessage({
         kidProfileId: selectedProfile._id,
-        messages: history.slice(0, -1), // all except the new message
         newMessage: text,
       });
 
@@ -1058,7 +1057,8 @@ export default function KidSearch() {
   // picks up the body, so the screen stays on this lesson.
   const retryLesson = async (lesson) => {
     try {
-      const res = await regenerateLesson({ lessonId: lesson._id });
+      if (!kidProfileId) return { error: 'no_profile' };
+      const res = await regenerateLesson({ lessonId: lesson._id, kidProfileId });
       if (res?.ok) return { opened: true };
       if (isAccessBlockReason(res?.error)) {
         setTimesUp(true);

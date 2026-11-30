@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server";
-import { requireProfileOwner } from "./identity";
+import { profileForFamilyCode, requireProfileOwner } from "./identity";
 
 /**
  * Save or update a tutor session for a kid.
@@ -63,9 +63,12 @@ export const saveTutorSession = internalMutation({
 });
 
 /**
- * Get tutor sessions for a kid (parent dashboard).
+ * Get tutor sessions for a kid. Internal-only: it was a public query with no
+ * auth that returned a kid's full tutor transcripts to anyone with the kid's
+ * profile id, and nothing in the app called it. The parent dashboard reads
+ * transcripts through getSessionsForParent (hard owner check).
  */
-export const getTutorSessions = query({
+export const getTutorSessions = internalQuery({
   args: {
     kidProfileId: v.id("kidProfiles"),
     limit: v.optional(v.number()),
@@ -89,8 +92,13 @@ export const getTutorSessions = query({
  * first time again.
  */
 export const getLatestSession = query({
-  args: { kidProfileId: v.id("kidProfiles") },
+  // Kid path: the family code the kid screen was opened with must match the
+  // kid's family (identity.profileForFamilyCode).
+  args: { kidProfileId: v.id("kidProfiles"), familyCode: v.string() },
   handler: async (ctx, args) => {
+    const profile = await profileForFamilyCode(ctx, args.familyCode, args.kidProfileId);
+    if (!profile) return null;
+
     const sessions = await ctx.db
       .query("tutorSessions")
       .withIndex("by_kid", (q) => q.eq("kidProfileId", args.kidProfileId))
@@ -112,13 +120,18 @@ export const getLatestSession = query({
     const topic = usableTopic(session.topic);
 
     return {
-      _id: session._id,
       topic,
       lastMessageAt: session.lastMessageAt,
       stale,
       // A resumable session hands back its tail; a stale one hands back only
       // its topic, so a long-dead thread never reappears on screen.
-      messages: stale ? [] : session.messages.slice(-30),
+      // Only the two fields the screen draws, and only kid/tutor turns.
+      messages: stale
+        ? []
+        : session.messages
+            .filter((m) => m.role === "kid" || m.role === "tutor")
+            .slice(-30)
+            .map((m) => ({ role: m.role, content: m.content, timestamp: m.timestamp })),
     };
   },
 });

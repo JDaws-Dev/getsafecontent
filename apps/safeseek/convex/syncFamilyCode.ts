@@ -15,7 +15,7 @@ import { internal } from "./_generated/api";
  * GET /syncFamilyCode?key=<admin>&email=<email>&code=<CODE>
  *   code omitted → mutation generates/ensures one.
  */
-export default httpAction(async (ctx, request) => {
+export default httpAction(async (ctx, request): Promise<Response> => {
   const url = new URL(request.url);
   const key = url.searchParams.get("key");
   const email = url.searchParams.get("email");

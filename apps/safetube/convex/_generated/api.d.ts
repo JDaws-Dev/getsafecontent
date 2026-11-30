@@ -28,6 +28,8 @@ import type * as identity from "../identity.js";
 import type * as kidPass from "../kidPass.js";
 import type * as kidPlaylists from "../kidPlaylists.js";
 import type * as kidProfiles from "../kidProfiles.js";
+import type * as kidSession from "../kidSession.js";
+import type * as playability from "../playability.js";
 import type * as playbackAlerts from "../playbackAlerts.js";
 import type * as provisionUser from "../provisionUser.js";
 import type * as rateLimit from "../rateLimit.js";
@@ -76,6 +78,8 @@ declare const fullApi: ApiFromModules<{
   kidPass: typeof kidPass;
   kidPlaylists: typeof kidPlaylists;
   kidProfiles: typeof kidProfiles;
+  kidSession: typeof kidSession;
+  playability: typeof playability;
   playbackAlerts: typeof playbackAlerts;
   provisionUser: typeof provisionUser;
   rateLimit: typeof rateLimit;

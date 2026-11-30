@@ -25,6 +25,7 @@ import type * as http from "../http.js";
 import type * as inactivityAlerts from "../inactivityAlerts.js";
 import type * as kidIdentity from "../kidIdentity.js";
 import type * as kids from "../kids.js";
+import type * as lifetimeCodes from "../lifetimeCodes.js";
 import type * as migrations from "../migrations.js";
 import type * as parentScreenTime from "../parentScreenTime.js";
 import type * as passwordReset from "../passwordReset.js";
@@ -59,6 +60,7 @@ declare const fullApi: ApiFromModules<{
   inactivityAlerts: typeof inactivityAlerts;
   kidIdentity: typeof kidIdentity;
   kids: typeof kids;
+  lifetimeCodes: typeof lifetimeCodes;
   migrations: typeof migrations;
   parentScreenTime: typeof parentScreenTime;
   passwordReset: typeof passwordReset;

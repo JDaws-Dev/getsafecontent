@@ -16,6 +16,9 @@ export default defineSchema({
     trialEndsAt: v.optional(v.number()),
     subscriptionEndsAt: v.optional(v.number()),
     createdAt: v.optional(v.number()),
+    // Parent finished the setup wizard (was written but never declared, so the
+    // save failed schema validation).
+    onboardingComplete: v.optional(v.boolean()),
 
     // Trial expiration tracking
     trialWarningEmailSent: v.optional(v.boolean()),

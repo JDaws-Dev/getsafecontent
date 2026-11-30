@@ -19,8 +19,9 @@
 import { v } from "convex/values";
 import { mutation, query, internalMutation, internalQuery } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { requireProfileOwner, requireProfileOwnerSoft } from "./identity";
+import { requireProfileOwner } from "./identity";
 import { dayKeyForTimezone } from "./timeLimits";
+import { filterResponse } from "./ai/inputFilter";
 
 /** Subjects the parent can put a kid on. `bible` is opt-in, never a default. */
 export const SUBJECTS = [
@@ -54,9 +55,53 @@ async function familyDayKey(
  * Cache key for a generated lesson body. Deliberately excludes anything
  * kid-specific: the same topic at the same grade and reading level is the same
  * lesson for every family, so the second family to reach it pays nothing.
+ *
+ * `variant` must carry a hash of ANY other caller- or parent-supplied text that
+ * went into the prompt (accessibility notes, a passage). Without it, text one
+ * family put in the prompt would be served from the shared cache to another.
+ * Omitted (or empty) it leaves the key exactly as it was, so existing rows stay
+ * valid for the common case.
  */
-export function lessonCacheKey(topic: string, subject: string, gradeKey: string): string {
-  return `${subject}::${gradeKey}::${topic.toLowerCase().trim().replace(/\s+/g, " ").slice(0, 120)}`;
+export function lessonCacheKey(
+  topic: string,
+  subject: string,
+  gradeKey: string,
+  variant?: string,
+): string {
+  const base = `${subject}::${gradeKey}::${topic.toLowerCase().trim().replace(/\s+/g, " ").slice(0, 120)}`;
+  return variant ? `${base}::v=${variant}` : base;
+}
+
+/**
+ * Does a cached lesson body (JSON strings, as stored) pass this kid's
+ * blocked-topic and unsafe-content filter? Unparseable = fail, so the caller
+ * regenerates rather than showing something it couldn't check.
+ */
+export function cachedLessonPasses(
+  contentJson: string,
+  questionsJson: string,
+  blockedTopics: string[],
+): boolean {
+  try {
+    const c = JSON.parse(contentJson || "{}");
+    const qs = JSON.parse(questionsJson || "[]");
+    const parts: string[] = [String(c?.intro || "")];
+    for (const s of Array.isArray(c?.sections) ? c.sections : []) {
+      parts.push(String(s?.heading || ""), String(s?.body || ""));
+    }
+    for (const k of Array.isArray(c?.keyPoints) ? c.keyPoints : []) parts.push(String(k));
+    for (const q of Array.isArray(qs) ? qs : []) {
+      parts.push(
+        String(q?.prompt || ""),
+        ...(Array.isArray(q?.choices) ? q.choices.map(String) : []),
+        String(q?.answer || ""),
+        String(q?.explanation || ""),
+      );
+    }
+    return filterResponse(parts.join(" "), blockedTopics).safe;
+  } catch {
+    return false;
+  }
 }
 
 /** Grade + reading level, the two things that change how a lesson is written. */
@@ -75,9 +120,9 @@ export function gradeKeyForProfile(profile: {
 export const getTracks = query({
   args: { kidProfileId: v.id("kidProfiles"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    // Soft: the kid home screen reads tracks indirectly through ensureToday,
-    // and the kid path carries no token. The parent dashboard passes one.
-    await requireProfileOwnerSoft(ctx, args.userToken, args.kidProfileId, "lessonQueries.getTracks");
+    // Parent dashboard only: HARD owner check. The kid path reads tracks
+    // server-side through ensureToday (getActiveTracksInternal), never here.
+    await requireProfileOwner(ctx, args.userToken, args.kidProfileId, "lessonQueries.getTracks");
     return await ctx.db
       .query("subjectTracks")
       .withIndex("by_kid", (q) => q.eq("kidProfileId", args.kidProfileId))
@@ -193,20 +238,17 @@ export const getLesson = query({
   },
 });
 
-/** Recent lessons for the parent's week view and the kid's "My Stuff". */
-export const getRecentLessons = query({
+/**
+ * Recent lessons for a kid. Internal-only: no caller in the app, and it was a
+ * soft-gated public read (tokenless = allowed) of a kid's lesson history.
+ */
+export const getRecentLessons = internalQuery({
   args: {
     kidProfileId: v.id("kidProfiles"),
     limit: v.optional(v.number()),
     userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireProfileOwnerSoft(
-      ctx,
-      args.userToken,
-      args.kidProfileId,
-      "lessonQueries.getRecentLessons",
-    );
     return await ctx.db
       .query("lessons")
       .withIndex("by_kid_created", (q) => q.eq("kidProfileId", args.kidProfileId))

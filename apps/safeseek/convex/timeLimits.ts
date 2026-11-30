@@ -1,10 +1,11 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query, internalQuery } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { requireOwnerSoft, requireProfileOwner } from "./identity";
+import { requireOwner, requireProfileOwner } from "./identity";
 
 // Get time limit settings for a kid
-export const getTimeLimit = query({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+export const getTimeLimit = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     const limit = await ctx.db
@@ -379,11 +380,11 @@ export const canSearch = query({
   },
 });
 
-// Get all time limits for a user's kids (simple version)
-export const getAllTimeLimits = query({
+// Get all time limits for a user's kids (simple version).
+// Internal-only: no caller in the app.
+export const getAllTimeLimits = internalQuery({
   args: { userId: v.id("users"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireOwnerSoft(ctx, args.userToken, args.userId, "timeLimits.getAllTimeLimits");
     // Get all kid profiles
     const profiles = await ctx.db
       .query("kidProfiles")
@@ -411,7 +412,8 @@ export const getAllTimeLimits = query({
 export const getTimeLimitsForUser = query({
   args: { userId: v.id("users"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireOwnerSoft(ctx, args.userToken, args.userId, "timeLimits.getTimeLimitsForUser");
+    // Parent dashboard only: HARD owner check.
+    await requireOwner(ctx, args.userToken, args.userId, "timeLimits.getTimeLimitsForUser");
     // Get all kid profiles
     const profiles = await ctx.db
       .query("kidProfiles")

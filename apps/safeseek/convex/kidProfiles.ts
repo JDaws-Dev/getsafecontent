@@ -1,23 +1,26 @@
 import { v } from "convex/values";
 import { mutation, query, internalQuery } from "./_generated/server";
 import { cascadeDeleteKidProfile } from "./lib/cascadeDelete";
-import { requireOwnerSoft, requireProfileOwner } from "./identity";
+import { requireOwner, requireProfileOwner } from "./identity";
 import { hashPin, verifyPin } from "./safeAuth";
+import type { Doc } from "./_generated/dataModel";
 
 /**
  * Strip sensitive fields (pin, rate-limit internals) from a profile
  * before returning it to the client. Adds `hasPin: boolean` instead.
  */
-function sanitizeProfile(profile: Record<string, any>) {
+function sanitizeProfile(profile: Doc<"kidProfiles">) {
   const { pin, pinFailedAttempts, pinLockedUntil, ...rest } = profile;
   return { ...rest, hasPin: !!pin };
 }
 
-// Get all kid profiles for a user (client-safe: no PIN value)
+// Get all kid profiles for a user (client-safe: no PIN value). Parent only:
+// HARD owner check. These rows carry blocked topics, custom instructions and
+// accessibility notes. The kid screen reads getKidDoorProfiles instead.
 export const getProfiles = query({
   args: { userId: v.id("users"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireOwnerSoft(ctx, args.userToken, args.userId, "kidProfiles.getProfiles");
+    await requireOwner(ctx, args.userToken, args.userId, "kidProfiles.getProfiles");
     const profiles = await ctx.db
       .query("kidProfiles")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -26,8 +29,50 @@ export const getProfiles = query({
   },
 });
 
-// Get a single kid profile by ID (client-safe: no PIN value)
-export const getProfile = query({
+/**
+ * The kid door's profile picker: the kids in the family with this code, with
+ * only what the kid screen draws and gates on. No blocked topics, parent
+ * instructions, accessibility notes or PIN material — those stay parent-side.
+ */
+export const getKidDoorProfiles = query({
+  args: { familyCode: v.string() },
+  handler: async (ctx, args) => {
+    const code = args.familyCode.toUpperCase().trim();
+    if (!code) return null;
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_familyCode", (q) => q.eq("familyCode", code))
+      .first();
+    if (!user) return null;
+    const profiles = await ctx.db
+      .query("kidProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    return profiles.map(kidDoorProfile);
+  },
+});
+
+/** The kid-door shape of a profile — see getKidDoorProfiles. */
+export function kidDoorProfile(p: Doc<"kidProfiles">) {
+  return {
+    _id: p._id,
+    name: p.name,
+    color: p.color,
+    icon: p.icon,
+    ageRange: p.ageRange,
+    allowImageSearch: p.allowImageSearch,
+    allowFollowUp: p.allowFollowUp,
+    allowTopicRequests: p.allowTopicRequests,
+    accessPaused: p.accessPaused === true,
+    hasPin: !!p.pin,
+  };
+}
+
+// Get a single kid profile by ID (client-safe: no PIN value).
+// Internal-only: nothing in the app calls it from the client, and it returned
+// a kid's whole profile (blocked topics, parent instructions, accessibility
+// notes) to anyone with the profile id. Server actions use it.
+export const getProfile = internalQuery({
   args: { kidProfileId: v.id("kidProfiles") },
   handler: async (ctx, args) => {
     const profile = await ctx.db.get(args.kidProfileId);
@@ -68,7 +113,7 @@ export const createProfile = mutation({
     userToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireOwnerSoft(ctx, args.userToken, args.userId, "kidProfiles.createProfile");
+    await requireOwner(ctx, args.userToken, args.userId, "kidProfiles.createProfile");
     const user = await ctx.db.get(args.userId);
     if (!user) {
       throw new Error("User not found");

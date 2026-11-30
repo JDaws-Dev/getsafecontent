@@ -218,12 +218,15 @@ type ResponseFilterResult = {
   cleaned?: string;
 };
 
-// URL patterns to detect in AI responses
-const URL_PATTERN = /https?:\/\/[^\s)<>]+|www\.[^\s)<>]+|\b[\w-]+\.(com|org|net|edu|gov|io|co)\b(\/[^\s)<>]*)?/gi;
+// URL patterns to detect in AI responses. Two copies on purpose: a /g regex
+// keeps `lastIndex` between `.test()` calls, so testing with the global one
+// skips matches on alternate calls. Test with the plain one, replace with /g.
+const URL_SOURCE = String.raw`https?:\/\/[^\s)<>]+|www\.[^\s)<>]+|\b[\w-]+\.(com|org|net|edu|gov|io|co)\b(\/[^\s)<>]*)?`;
+const URL_TEST = new RegExp(URL_SOURCE, "i");
+const URL_REPLACE = new RegExp(URL_SOURCE, "gi");
 
 // Patterns that should never appear in kid-facing responses
 const UNSAFE_RESPONSE_PATTERNS: Array<[RegExp, string]> = [
-  [URL_PATTERN, "Response contains URLs"],
   [/\b(suicide|self.?harm|cutting\s+yourself)\b/i, "Response contains self-harm content"],
   [/\b(porn|pornograph|xxx|nsfw)\b/i, "Response contains adult content references"],
   [/\bhow\s+to\s+(make|build|create)\s+(a\s+)?(bomb|explosive|weapon|gun|knife)\b/i, "Response contains dangerous instructions"],
@@ -232,24 +235,23 @@ const UNSAFE_RESPONSE_PATTERNS: Array<[RegExp, string]> = [
 
 /**
  * Filters AI responses to ensure they don't contain unsafe content.
- * Checks for URLs, inappropriate content, and blocked topic violations.
+ *
+ * EVERY check runs on every response. (Before 2026-11-29 a URL anywhere in the
+ * text returned safe:true early, so a response with a link in it skipped the
+ * self-harm, adult and blocked-topic checks entirely.) URLs are not a reason to
+ * block: they are stripped, and the stripped text is returned in `.cleaned`.
+ * Callers that show or store the text must use `.cleaned ?? response`.
  *
  * @param response - The AI-generated response text
  * @param blockedTopics - The kid's blocked topics list from their profile
- * @returns FilterResult with safe status and optionally cleaned text
+ * @returns FilterResult with safe status and, when URLs were found, cleaned text
  */
 export function filterResponse(
   response: string,
   blockedTopics: string[] = []
 ): ResponseFilterResult {
-  // Check for hardcoded unsafe patterns
   for (const [pattern, reason] of UNSAFE_RESPONSE_PATTERNS) {
     if (pattern.test(response)) {
-      // For URLs, try to clean them out rather than blocking entirely
-      if (reason === "Response contains URLs") {
-        const cleaned = response.replace(URL_PATTERN, "[link removed]");
-        return { safe: true, reason: "URLs removed from response", cleaned };
-      }
       return { safe: false, reason };
     }
   }
@@ -271,6 +273,11 @@ export function filterResponse(
         };
       }
     }
+  }
+
+  if (URL_TEST.test(response)) {
+    const cleaned = response.replace(URL_REPLACE, "[link removed]");
+    return { safe: true, reason: "URLs removed from response", cleaned };
   }
 
   return { safe: true };

@@ -18,7 +18,8 @@ import { action } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { sanitizeQuery, filterResponse } from "./ai/inputFilter";
 import { generateMathQuestions } from "./lib/mathProblems";
-import { gradeKeyForProfile, lessonCacheKey } from "./lessonQueries";
+import { cachedLessonPasses, gradeKeyForProfile, lessonCacheKey } from "./lessonQueries";
+import { shortHash } from "./lib/utils";
 
 const QUIZ_LENGTH = 5;
 
@@ -41,7 +42,7 @@ export const quizMe = action({
     ctx,
     args,
   ): Promise<{ questions: QuizQuestion[]; blocked?: boolean; reason?: string }> => {
-    const profile = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const profile = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
     if (!profile) return { questions: [], blocked: true, reason: "no_profile" };
@@ -60,7 +61,7 @@ export const quizMe = action({
       return { questions: [], blocked: true, reason: canStudy.reason ?? "limit_reached" };
     }
 
-    const rateCheck = await ctx.runMutation(api.rateLimit.checkAndRecord, {
+    const rateCheck = await ctx.runMutation(internal.rateLimit.checkAndRecord, {
       userId: profile.userId,
       action: "search",
     });
@@ -75,7 +76,17 @@ export const quizMe = action({
     if (topic.length < 2) return { questions: [], blocked: true, reason: "topic_too_short" };
 
     const gradeKey = gradeKeyForProfile(profile);
-    const cacheKey = `quiz::${lessonCacheKey(topic, "quiz", gradeKey)}`;
+    // The passage is caller-supplied text that goes into the prompt, so it is
+    // part of the SHARED key (hashed). Without it, whoever quizzed first on a
+    // topic decided — with any passage they liked — the questions every other
+    // family at that grade got for that topic.
+    const context = (args.context || "").slice(0, 3000);
+    const cacheKey = `quiz::${lessonCacheKey(
+      topic,
+      "quiz",
+      gradeKey,
+      context ? `ctx-${shortHash(context)}` : undefined,
+    )}`;
 
     // Arithmetic gets exact, code-computed answers — never a model's guess.
     const mathQuestions = generateMathQuestions(
@@ -87,7 +98,14 @@ export const quizMe = action({
     if (mathQuestions) return { questions: mathQuestions as QuizQuestion[] };
 
     const cached = await ctx.runQuery(internal.lessonQueries.getCachedLesson, { cacheKey });
-    if (cached) {
+    // Cached questions were filtered against the blocked topics of the kid who
+    // generated them; re-check against this kid's before serving.
+    let cacheRejected = false;
+    if (cached && !cachedLessonPasses(cached.content, cached.questions, profile.blockedTopics || [])) {
+      console.warn("[quiz] cached quiz hit failed this kid's blocked-topic filter; regenerating");
+      cacheRejected = true;
+    }
+    if (cached && !cacheRejected) {
       try {
         const parsed = JSON.parse(cached.questions);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -104,7 +122,6 @@ export const quizMe = action({
 
     const ageMin = profile.ageRange.min;
     const ageMax = profile.ageRange.max;
-    const context = (args.context || "").slice(0, 3000);
 
     const systemPrompt = `Write ${QUIZ_LENGTH} quiz questions for a child aged ${ageMin}-${ageMax} on one topic.
 
@@ -155,22 +172,28 @@ ${context}
       if (!raw) return { questions: [], blocked: true, reason: "unavailable" };
 
       const parsed = JSON.parse(raw);
-      const questions = normalizeQuiz(parsed?.questions);
+      const questions = normalizeQuiz(parsed?.questions).map(cleanQuizQuestion);
       if (questions.length === 0) return { questions: [], blocked: true, reason: "unavailable" };
 
       // The same output filter every other kid-facing generation goes through.
-      const flat = questions.map((q) => `${q.prompt} ${q.answer} ${q.explanation}`).join(" ");
+      // Choices are checked too: a wrong option is still text on the kid's screen.
+      const flat = questions
+        .map((q) => [q.prompt, ...(q.choices || []), q.answer, q.explanation].join(" "))
+        .join(" ");
       const check = filterResponse(flat, profile.blockedTopics || []);
       if (!check.safe) {
         console.warn(`[quiz] generated quiz filtered: ${check.reason}`);
         return { questions: [], blocked: true, reason: "unavailable" };
       }
 
-      await ctx.runMutation(internal.lessonQueries.putCachedLesson, {
-        cacheKey,
-        content: JSON.stringify({ intro: "", sections: [], keyPoints: [] }),
-        questions: JSON.stringify(questions),
-      });
+      // Not written back over a shared entry this kid's filter just refused.
+      if (!cacheRejected) {
+        await ctx.runMutation(internal.lessonQueries.putCachedLesson, {
+          cacheKey,
+          content: JSON.stringify({ intro: "", sections: [], keyPoints: [] }),
+          questions: JSON.stringify(questions),
+        });
+      }
 
       return { questions };
     } catch (err) {
@@ -179,6 +202,23 @@ ${context}
     }
   },
 });
+
+/** filterResponse's URL stripping for one string (safe text passes through). */
+function stripUrls(text: string): string {
+  const r = filterResponse(text, []);
+  return r.safe && r.cleaned ? r.cleaned : text;
+}
+
+/** Every string URL-stripped the same way, so the answer still matches a choice. */
+function cleanQuizQuestion(q: QuizQuestion): QuizQuestion {
+  return {
+    ...q,
+    prompt: stripUrls(q.prompt),
+    choices: q.choices?.map(stripUrls),
+    answer: stripUrls(q.answer),
+    explanation: stripUrls(q.explanation),
+  };
+}
 
 /** Drop anything we can't grade — see the same guard in lessons.ts. */
 function normalizeQuiz(input: unknown): QuizQuestion[] {

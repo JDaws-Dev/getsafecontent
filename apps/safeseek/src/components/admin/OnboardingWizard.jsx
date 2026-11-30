@@ -721,19 +721,19 @@ export default function OnboardingWizard({ userId, familyCode, onComplete }) {
   }, [userId, formData, createProfile, updateProfile, token]);
 
   const handleComplete = useCallback(() => {
-    completeOnboarding({ userId });
+    completeOnboarding({ userId, userToken: token ?? undefined });
     onComplete?.('dashboard');
-  }, [onComplete, completeOnboarding, userId]);
+  }, [onComplete, completeOnboarding, userId, token]);
 
   const handleAddAnother = useCallback(() => {
-    completeOnboarding({ userId });
+    completeOnboarding({ userId, userToken: token ?? undefined });
     onComplete?.('addKid');
-  }, [onComplete, completeOnboarding, userId]);
+  }, [onComplete, completeOnboarding, userId, token]);
 
   const handleTrySearch = useCallback(() => {
-    completeOnboarding({ userId });
+    completeOnboarding({ userId, userToken: token ?? undefined });
     onComplete?.('trySearch');
-  }, [onComplete, completeOnboarding, userId]);
+  }, [onComplete, completeOnboarding, userId, token]);
 
   return (
     <div className="fixed inset-0 z-50 bg-[#FFF8F0] flex flex-col">

@@ -63,7 +63,7 @@ export const warmPopularSearches = internalAction({
       const normalized = normalizeQuery(query);
 
       // Check if already cached
-      const existing = await ctx.runQuery(api.searchCache.checkCache, {
+      const existing = await ctx.runQuery(internal.searchCache.checkCache, {
         normalizedQuery: normalized,
         ageGroup,
         strictness,

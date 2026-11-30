@@ -169,7 +169,8 @@ export const getRecentConcernBlocks = internalQuery({
 /**
  * Get search settings for a user
  */
-export const getSearchSettingsInternal = query({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+export const getSearchSettingsInternal = internalQuery({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     return await ctx.db
@@ -182,7 +183,8 @@ export const getSearchSettingsInternal = query({
 /**
  * Get recent search history for a kid
  */
-export const getSearchHistory = query({
+// Internal-only (2026-11-29 lockdown): no client caller; was public with no auth.
+export const getSearchHistory = internalQuery({
   args: {
     kidProfileId: v.id("kidProfiles"),
     limit: v.optional(v.number()),

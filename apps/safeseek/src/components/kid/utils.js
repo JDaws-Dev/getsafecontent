@@ -233,6 +233,10 @@ export function friendlyFailure(reason, what = 'this') {
       return 'Try a topic with a few more letters.';
     case 'rate_limited':
       return "You're going fast! Give it a minute and try again.";
+    case 'blocked':
+      return "That one isn't something we can make a lesson about. Try a different topic, or ask your parent.";
+    case 'subscription_expired':
+      return 'SafeStudy needs a parent to check the account. Ask your parent.';
     case 'generation_failed':
     case 'unavailable':
     default:

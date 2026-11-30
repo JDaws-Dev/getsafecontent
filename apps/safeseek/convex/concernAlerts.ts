@@ -29,7 +29,7 @@ export const sendParentEmail = internalAction({
     }
 
     const user = await ctx.runQuery(internal.users.getUserById, { userId: args.userId });
-    const kid = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const kid = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
 

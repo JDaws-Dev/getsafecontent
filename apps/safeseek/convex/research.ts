@@ -124,7 +124,7 @@ export const performResearch = internalAction({
   },
   handler: async (ctx, args): Promise<{ sources: SourceCard[] }> => {
     // Get kid profile
-    const kidProfile = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const kidProfile = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
 
@@ -305,9 +305,9 @@ export const researchFromKid = action({
     kidProfileId: v.id("kidProfiles"),
     query: v.string(),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<any> => {
     // Check subscription status before any AI calls
-    const kidProfile = await ctx.runQuery(api.kidProfiles.getProfile, {
+    const kidProfile = await ctx.runQuery(internal.kidProfiles.getProfile, {
       kidProfileId: args.kidProfileId,
     });
     if (!kidProfile) {
@@ -350,7 +350,7 @@ export const researchFromKid = action({
 
     // Rate limit check
     if (kidProfile) {
-      const rateCheck = await ctx.runMutation(api.rateLimit.checkAndRecord, {
+      const rateCheck = await ctx.runMutation(internal.rateLimit.checkAndRecord, {
         userId: kidProfile.userId,
         action: "research",
       });
