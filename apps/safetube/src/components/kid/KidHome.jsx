@@ -453,9 +453,9 @@ export default function KidHome({ profile, channels, videos, onBack, onPlayVideo
                 };
                 // Only show shorts if enabled for this kid's profile
                 const shorts = profile?.shortsEnabled === false ? [] : filteredChannelVideos.filter(isVerticalVideo);
-                const regularVideos = profile?.shortsEnabled === false
-                  ? filteredChannelVideos // Show all videos as regular when shorts disabled
-                  : filteredChannelVideos.filter(v => !isVerticalVideo(v));
+                // Shorts off means no Shorts here either (they used to be mixed
+                // into the regular grid).
+                const regularVideos = filteredChannelVideos.filter(v => !isVerticalVideo(v));
 
                 return (
                   <>
