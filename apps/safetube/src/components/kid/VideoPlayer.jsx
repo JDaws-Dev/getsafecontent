@@ -346,6 +346,10 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
         }
 
         if (data.event === 'infoDelivery' && data.info) {
+          // The player says it is playing: make sure the timer is running,
+          // whatever path got us here. Never while the tab is hidden.
+          if (data.info.playerState === 1 && !document.hidden) beginPlaySpan();
+          else if (data.info.playerState === 2 || data.info.playerState === 0) endPlaySpan();
           if (data.info.currentTime !== undefined) {
             lastProgressAtRef.current = Date.now();
             if (!scrubbingRef.current) setCurrentTime(data.info.currentTime);
@@ -370,10 +374,13 @@ export default function VideoPlayer({ video, kidProfileId, onClose, shortsList =
       }
     };
 
-    // A backgrounded tab is not watching. Without this the span stays open and
-    // the periodic save keeps banking minutes against the family cap.
+    // Leaving the tab pauses the video. Chrome keeps a hidden tab playing, and
+    // the timer used to stop on hide and never restart on return, so one tab
+    // switch meant unlimited uncounted watching (Dec 2026 kid-escape audit).
+    // Pausing makes the kid press play again, which restarts the timer.
     const handleVisibility = () => {
       if (document.hidden) {
+        sendCommand('pauseVideo');
         endPlaySpan();
         saveWatchDuration();
       } else {
