@@ -14,7 +14,10 @@ const AVATAR_BG = {
   red: 'bg-accent-500', orange: 'bg-orange-500', yellow: 'bg-yellow-500', green: 'bg-green-500',
   blue: 'bg-blue-500', purple: 'bg-purple-500', pink: 'bg-pink-500',
 };
-function KidBadge({ color, size }) {
+function KidBadge({ color, size, photoUrl }) {
+  if (photoUrl) {
+    return <img src={photoUrl} alt="" className={`${size === 'lg' ? 'w-10 h-10' : 'w-8 h-8'} rounded-full shadow-sm flex-shrink-0 object-cover`} />;
+  }
   return (
     <div className={`${size === 'lg' ? 'w-10 h-10' : 'w-8 h-8'} rounded-full shadow-sm flex-shrink-0 flex items-center justify-center ${AVATAR_BG[color] || 'bg-accent-500'}`}>
       <KidAvatarIcon color={color} className={size === 'lg' ? 'w-5 h-5 text-white' : 'w-4 h-4 text-white'} />
@@ -697,7 +700,7 @@ export default function KidHome({ profile, channels, videos, onBack, onPlayVideo
         {/* Profile Card */}
         <div className="px-4 py-4 border-b border-gray-100">
           <div className="flex items-center gap-3 p-3 bg-accent-50 rounded-xl">
-            <KidBadge color={profile?.color} size="lg" />
+            <KidBadge color={profile?.color} photoUrl={profile?.photoUrl} size="lg" />
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-gray-900 truncate">{profile?.name}</p>
               {remainingTimeDisplay && (
@@ -778,7 +781,7 @@ export default function KidHome({ profile, channels, videos, onBack, onPlayVideo
         <header className="lg:hidden px-4 py-3 flex items-center justify-between bg-white border-b border-gray-200 sticky top-0 z-30 shadow-sm">
           {/* Profile (left) */}
           <div className="flex items-center gap-2">
-            <KidBadge color={profile?.color} />
+            <KidBadge color={profile?.color} photoUrl={profile?.photoUrl} />
             <span className="text-gray-900 font-semibold">{profile?.name}</span>
             {/* Time remaining badge */}
             {remainingTimeDisplay && (

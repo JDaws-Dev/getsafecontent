@@ -77,11 +77,15 @@ export default function SearchHeader({
             </span>
           )}
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-gray-800">
-            <div
-              className={`w-7 h-7 rounded-full flex items-center justify-center ${getColorClass(selectedProfile.color)}`}
-            >
-              <AvatarIcon color={selectedProfile.color} className="w-4 h-4 text-white" />
-            </div>
+            {selectedProfile.photoUrl ? (
+              <img src={selectedProfile.photoUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
+            ) : (
+              <div
+                className={`w-7 h-7 rounded-full flex items-center justify-center ${getColorClass(selectedProfile.color)}`}
+              >
+                <AvatarIcon color={selectedProfile.color} className="w-4 h-4 text-white" />
+              </div>
+            )}
             <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{selectedProfile.name}</span>
             <button
               onClick={onSwitchProfile}

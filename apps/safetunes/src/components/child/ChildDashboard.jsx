@@ -732,6 +732,10 @@ function ChildDashboard({ onLogout }) {
     try { localStorage.setItem('safetunes_kid_profile', JSON.stringify(next)); } catch { /* storage blocked */ }
   }, [liveKidProfile?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Parent-uploaded photo (set on the Family page); live so a new photo shows
+  // without signing out.
+  const kidPhoto = liveKidProfile ? liveKidProfile.photoUrl ?? null : kidProfile?.photoUrl ?? null;
+
   // Fetch parent user settings (for globalHideArtwork)
   const parentUser = useQuery(
     api.users.getFamilySettingsForKid,
@@ -2350,9 +2354,13 @@ function ChildDashboard({ onLogout }) {
           <div className="flex items-center justify-between py-4">
             {/* Logo & Title */}
             <div className="flex items-center gap-3">
-              <div className={`w-12 h-12 rounded-full ${getColorClass(kidProfile.color)} flex items-center justify-center text-white p-2 shadow-lg`}>
-                {getAvatarIcon(kidProfile.avatar)}
-              </div>
+              {kidPhoto ? (
+                <img src={kidPhoto} alt="" className="w-12 h-12 rounded-full object-cover shadow-lg" />
+              ) : (
+                <div className={`w-12 h-12 rounded-full ${getColorClass(kidProfile.color)} flex items-center justify-center text-white p-2 shadow-lg`}>
+                  {getAvatarIcon(kidProfile.avatar)}
+                </div>
+              )}
               <div className="hidden sm:block">
                 <h1 className="text-xl font-display font-bold text-brand-navy">{kidProfile.name}'s Music</h1>
                 <p className="text-xs text-accent-600 font-medium">SafeTunes Player</p>
@@ -4824,9 +4832,13 @@ function ChildDashboard({ onLogout }) {
             <div className="bg-white rounded-2xl shadow-lg p-6 space-y-6">
               {/* Profile Info */}
               <div className="flex items-center gap-4 p-4 bg-accent-50 rounded-xl">
-                <div className={`w-16 h-16 rounded-full ${getColorClass(kidProfile.color)} flex items-center justify-center text-white p-3 shadow-lg`}>
-                  {getAvatarIcon(kidProfile.avatar)}
-                </div>
+                {kidPhoto ? (
+                  <img src={kidPhoto} alt="" className="w-16 h-16 rounded-full object-cover shadow-lg" />
+                ) : (
+                  <div className={`w-16 h-16 rounded-full ${getColorClass(kidProfile.color)} flex items-center justify-center text-white p-3 shadow-lg`}>
+                    {getAvatarIcon(kidProfile.avatar)}
+                  </div>
+                )}
                 <div>
                   <h3 className="font-display font-bold text-brand-navy text-lg">{kidProfile.name}</h3>
                   <p className="text-sm text-accent-600 font-medium">Kid Profile</p>

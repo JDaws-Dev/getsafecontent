@@ -57,9 +57,13 @@ export default function ProfileSelection({
         {pinProfile ? (
           /* PIN Entry Screen */
           <div className="text-center">
-            <div className={`w-24 h-24 mx-auto mb-4 rounded-full ${getColorClass(pinProfile.color)} flex items-center justify-center shadow-lg`}>
-              <AvatarIcon color={pinProfile.color} className="w-11 h-11 text-white drop-shadow-sm" />
-            </div>
+            {pinProfile.photoUrl ? (
+              <img src={pinProfile.photoUrl} alt="" className="w-24 h-24 mx-auto mb-4 rounded-full object-cover shadow-lg" />
+            ) : (
+              <div className={`w-24 h-24 mx-auto mb-4 rounded-full ${getColorClass(pinProfile.color)} flex items-center justify-center shadow-lg`}>
+                <AvatarIcon color={pinProfile.color} className="w-11 h-11 text-white drop-shadow-sm" />
+              </div>
+            )}
             <h1 className="text-2xl font-semibold text-gray-900 dark:text-white mb-2">{pinProfile.name}</h1>
             <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Enter your 4-digit PIN</p>
 
@@ -109,11 +113,15 @@ export default function ProfileSelection({
                     onClick={() => onProfileClick(profile)}
                     className="w-36 sm:w-40 flex flex-col items-center gap-3 rounded-3xl bg-white dark:bg-gray-800 p-5 shadow-[0_8px_30px_rgba(34,29,46,0.08)] ring-1 ring-[#221D2E]/5 dark:ring-gray-700 transition hover:-translate-y-0.5 hover:shadow-[0_12px_36px_rgba(34,29,46,0.12)] active:scale-[0.98]"
                   >
-                    <div
-                      className={`w-20 h-20 rounded-full shadow-md flex items-center justify-center ${getColorClass(profile.color)}`}
-                    >
-                      <AvatarIcon color={profile.color} className="w-9 h-9 text-white" />
-                    </div>
+                    {profile.photoUrl ? (
+                      <img src={profile.photoUrl} alt="" className="w-20 h-20 rounded-full object-cover shadow-md" />
+                    ) : (
+                      <div
+                        className={`w-20 h-20 rounded-full shadow-md flex items-center justify-center ${getColorClass(profile.color)}`}
+                      >
+                        <AvatarIcon color={profile.color} className="w-9 h-9 text-white" />
+                      </div>
+                    )}
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="truncate text-lg font-semibold text-[#221D2E] dark:text-white">{profile.name}</span>
                       {profile.hasPin && (

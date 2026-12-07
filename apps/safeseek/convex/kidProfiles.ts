@@ -59,6 +59,7 @@ export function kidDoorProfile(p: Doc<"kidProfiles">) {
     name: p.name,
     color: p.color,
     icon: p.icon,
+    photoUrl: p.photoUrl ?? null,
     ageRange: p.ageRange,
     allowImageSearch: p.allowImageSearch,
     allowFollowUp: p.allowFollowUp,

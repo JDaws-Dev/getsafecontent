@@ -140,6 +140,9 @@ export default defineSchema({
     requestsEnabled: v.optional(v.boolean()), // may the child send approval requests
     allowedStartTime: v.optional(v.string()), // "08:00" — allowed hours, family timezone
     allowedEndTime: v.optional(v.string()),   // "21:00"
+    // Profile photo the parent uploaded (hub file storage). Synced to every
+    // app as a URL; apps show it in place of the colored initial.
+    photoStorageId: v.optional(v.id("_storage")),
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
   })

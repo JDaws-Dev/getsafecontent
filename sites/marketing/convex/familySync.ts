@@ -29,9 +29,9 @@ export const bundleByFamilyCode = internalQuery({
       familyCode,
       timezone: settings?.timezone ?? parent.timezone ?? null,
       alertEmails: settings?.alertEmails ?? (parent.email ? [parent.email] : []),
-      kids: kids
+      kids: await Promise.all(kids
         .filter((k) => !k.archived)
-        .map((k) => ({
+        .map(async (k) => ({
           name: k.name,
           aliases: aliasesFor(k.name),
           age: k.age ?? null,
@@ -41,8 +41,9 @@ export const bundleByFamilyCode = internalQuery({
           requestsEnabled: k.requestsEnabled ?? true,
           allowedStartTime: k.allowedStartTime ?? null,
           allowedEndTime: k.allowedEndTime ?? null,
+          photoUrl: k.photoStorageId ? await ctx.storage.getUrl(k.photoStorageId) : null,
           updatedAt: k.updatedAt ?? k.createdAt,
-        })),
+        }))),
       updatedAt: Math.max(settings?.updatedAt ?? 0, ...kids.map((k) => k.updatedAt ?? k.createdAt), 0),
     };
   },

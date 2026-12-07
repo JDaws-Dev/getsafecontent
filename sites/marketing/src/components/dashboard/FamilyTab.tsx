@@ -12,6 +12,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { DeviceCheckCard } from "./DeviceCheckCard";
+import { squarePhoto } from "@/lib/squarePhoto";
 
 // Daily screen time choices, in minutes (0 = no limit).
 const LIMITS = [0, 30, 45, 60, 90, 120, 180, 240];
@@ -26,6 +27,23 @@ export function FamilyTab() {
   const updateKid = useMutation(api.kids.update);
   const setPin = useMutation(api.kids.setPin);
   const archiveKid = useMutation(api.kids.archive);
+  const photoUploadUrl = useMutation(api.kids.generatePhotoUploadUrl);
+  const setKidPhoto = useMutation(api.kids.setPhoto);
+  const [photoBusy, setPhotoBusy] = useState<Id<"kids"> | null>(null);
+
+  // Pick → shrink to a square → upload → attach. Every app shows it next sync.
+  const uploadPhoto = (kidId: Id<"kids">, file: File | undefined) => {
+    if (!file) return;
+    setPhotoBusy(kidId);
+    run(async () => {
+      const blob = await squarePhoto(file);
+      const url = await photoUploadUrl({});
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob });
+      if (!res.ok) throw new Error("That photo didn't upload. Please try again.");
+      const { storageId } = await res.json();
+      await setKidPhoto({ kidId, storageId });
+    }).finally(() => setPhotoBusy(null));
+  };
   const updateSettings = useMutation(api.familySettings.updateMine);
   const quietAlerts = useQuery(api.inactivityAlerts.listMine, {});
   const setQuietSnooze = useMutation(api.inactivityAlerts.setSnooze);
@@ -111,7 +129,23 @@ export function FamilyTab() {
             <div key={k._id} className="rounded-2xl bg-white border border-navy/10 p-5 flex flex-col gap-4 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="w-11 h-11 rounded-full flex items-center justify-center text-white font-bold text-lg" style={{ background: k.color || "#7C4DE0" }}>{k.name.charAt(0).toUpperCase()}</span>
+                  <label className="relative shrink-0 cursor-pointer" title={k.photoUrl ? `Change ${k.name}'s photo` : `Add a photo of ${k.name}`}>
+                    <input type="file" accept="image/*" className="sr-only" onChange={(e) => { uploadPhoto(k._id, e.target.files?.[0]); e.target.value = ""; }} />
+                    {k.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={k.photoUrl} alt={k.name} className="w-14 h-14 rounded-full object-cover" />
+                    ) : (
+                      <span className="w-14 h-14 rounded-full flex items-center justify-center text-white font-bold text-xl" style={{ background: k.color || "#7C4DE0" }}>{k.name.charAt(0).toUpperCase()}</span>
+                    )}
+                    <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border border-navy/15 flex items-center justify-center text-navy/70" aria-hidden="true">
+                      {photoBusy === k._id ? (
+                        <svg className="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" strokeOpacity="0.25" /><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
+                      ) : (
+                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+                      )}
+                    </span>
+                    <span className="sr-only">{k.photoUrl ? "Change photo" : "Add photo"}</span>
+                  </label>
                   <div>
                     <div className="font-bold text-navy">{k.name}</div>
                     <div className="text-xs text-navy/60">{k.age ? `Age ${k.age} · ` : ""}{k.hasPin ? "PIN on" : "No PIN"}</div>
@@ -178,6 +212,9 @@ export function FamilyTab() {
                   <button onClick={() => setPinEditing(k._id)} className="h-10 text-sm font-semibold text-navy/70 hover:text-navy">{k.hasPin ? "Change PIN" : "Set a PIN"}</button>
                 )}
                 <div className="flex items-center gap-4">
+                  {k.photoUrl && (
+                    <button onClick={() => run(() => setKidPhoto({ kidId: k._id, storageId: null }))} className="h-10 text-sm font-semibold text-navy/70 hover:text-navy">Remove photo</button>
+                  )}
                   <button onClick={() => { const next = prompt(`What should ${k.name} be called in every app?`, k.name)?.trim(); if (next && next !== k.name) run(() => updateKid({ kidId: k._id, name: next })); }} className="h-10 text-sm font-semibold text-navy/70 hover:text-navy">Rename</button>
                   <button onClick={() => { if (confirm(`Remove ${k.name} from your family? Their history stays, but they'll disappear from every app.`)) run(() => archiveKid({ kidId: k._id })); }} className="h-10 text-sm text-red-700/70 hover:text-red-700">Remove</button>
                 </div>

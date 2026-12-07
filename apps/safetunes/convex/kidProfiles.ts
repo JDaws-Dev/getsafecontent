@@ -210,6 +210,16 @@ export const createKidProfile = mutation({
   },
   handler: async (ctx, args) => {
     await requireOwner(ctx, args.userToken, args.userId, "kidProfiles.createKidProfile");
+    // Never make a second kid with the same name in one family (the hub sync
+    // may already have created this kid). Reuse it; take the PIN if it has none.
+    const wanted = args.name.trim().toLowerCase();
+    const same = (
+      await ctx.db.query("kidProfiles").withIndex("by_user", (q) => q.eq("userId", args.userId)).collect()
+    ).find((p) => p.name.trim().toLowerCase() === wanted);
+    if (same) {
+      if (args.pin && !same.pin) await ctx.db.patch(same._id, { pin: await hashPin(args.pin) });
+      return same._id;
+    }
     return await ctx.db.insert("kidProfiles", {
       userId: args.userId,
       name: args.name,

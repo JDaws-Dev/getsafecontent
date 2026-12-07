@@ -29,7 +29,7 @@ const APP = "safetunes";
 const FETCH_TIMEOUT_MS = 8000;
 // Bump when `apply` starts writing something new, so every family re-applies
 // once even though the hub bundle hasn't changed. 2 = kid names follow the hub.
-const FAMILY_SYNC_CODE_VERSION = 2;
+const FAMILY_SYNC_CODE_VERSION = 3; // 3: kid photos
 
 // ───────────────────────── mapping helpers ───────────────────────────────────
 
@@ -107,6 +107,8 @@ const bundleKidValidator = v.object({
   updatedAt: v.number(),
   // Lowercased alternate names for the same child (e.g. ["isabella","bella"]).
   aliases: v.optional(v.array(v.string())),
+  // Parent-uploaded profile photo (hub file storage), or null.
+  photoUrl: v.optional(nullableString),
 });
 
 const bundleValidator = v.object({
@@ -128,6 +130,7 @@ type BundleKid = {
   allowedEndTime: string | null;
   updatedAt: number;
   aliases: string[];
+  photoUrl: string | null;
 };
 type Bundle = {
   familyCode: string;
@@ -136,6 +139,17 @@ type Bundle = {
   updatedAt: number;
   kids: BundleKid[];
 };
+
+/** Only photos stored on the hub are shown to kids; anything else is dropped. */
+function hubPhotoUrl(x: unknown): string | null {
+  if (typeof x !== "string") return null;
+  try {
+    const u = new URL(x);
+    return u.protocol === "https:" && u.hostname === "adamant-crow-705.convex.cloud" && u.pathname.startsWith("/api/storage/") ? x : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Pick exactly the fields the mutation validator accepts (hub may add more later). */
 function normalizeBundle(raw: any): Bundle | null {
@@ -163,6 +177,7 @@ function normalizeBundle(raw: any): Bundle | null {
         aliases: Array.isArray(k.aliases)
           ? k.aliases.filter((a: unknown) => typeof a === "string").map((a: string) => normName(a))
           : [],
+        photoUrl: hubPhotoUrl(k.photoUrl),
       })),
   };
 }
@@ -273,6 +288,7 @@ export const apply = internalMutation({
           allowedStartTime: kid.allowedStartTime ?? undefined,
           allowedEndTime: kid.allowedEndTime ?? undefined,
           timeOfDayEnabled: bothHours,
+          photoUrl: kid.photoUrl ?? undefined,
         });
         created++;
         continue;
@@ -312,6 +328,7 @@ export const apply = internalMutation({
 
       if (color && existing.color !== color) patch.color = color;
       if (ageRange && existing.ageRange !== ageRange) patch.ageRange = ageRange;
+      if ((existing.photoUrl ?? null) !== (kid.photoUrl ?? null)) patch.photoUrl = kid.photoUrl ?? undefined;
 
       if (Object.keys(patch).length > 0) {
         await ctx.db.patch(existing._id, patch);

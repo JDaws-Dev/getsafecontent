@@ -32,6 +32,23 @@ function OnboardingPage() {
     entitledApps: centralUser?.entitledApps || [],
   } : null;
 
+  // Families who signed up on getsafefamily.com already added their kids there,
+  // and those kids are copied into SafeTunes automatically. Asking again here
+  // made a second copy of every kid (Dec 2026), so skip setup for them.
+  const existingKids = useQuery(
+    api.kidProfiles.getKidProfiles,
+    localUser?._id && token ? { userId: localUser._id, userToken: token } : "skip"
+  );
+  const [skippingSetup, setSkippingSetup] = useState(false);
+  useEffect(() => {
+    if (skippingSetup || !localUser || localUser.onboardingCompleted) return;
+    if (!existingKids || existingKids.length === 0) return;
+    setSkippingSetup(true);
+    updateUser({ userToken: token ?? undefined, userId: localUser._id, onboardingCompleted: true })
+      .catch((e) => console.error('Could not mark setup done:', e))
+      .finally(() => navigate('/admin'));
+  }, [existingKids, localUser, skippingSetup, token, updateUser, navigate]);
+
   const [step, setStep] = useState(1); // 1: Welcome, 2: Apple Music, 3: Kid Profiles, 4: Complete
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');

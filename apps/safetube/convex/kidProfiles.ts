@@ -42,6 +42,7 @@ export function kidFacingProfile(p: DataModel["kidProfiles"]["document"]) {
     icon: p.icon,
     avatar: p.avatar,
     color: p.color,
+    photoUrl: p.photoUrl ?? null,
     hasPin: Boolean(p.pin),
     shortsEnabled: p.shortsEnabled,
     requestsEnabled: p.requestsEnabled,

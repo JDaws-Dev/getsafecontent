@@ -30,7 +30,7 @@ const CENTRAL_URL =
 const APP = "safestudy";
 // Bump when `apply` starts writing something new, so every family re-applies
 // once even though the hub bundle hasn't changed. 2 = kid names follow the hub.
-const FAMILY_SYNC_CODE_VERSION = 2;
+const FAMILY_SYNC_CODE_VERSION = 3; // 3: kid photos
 
 // ─── Bundle shape (what the hub sends, trimmed to the fields we use) ─────────
 const kidValidator = v.object({
@@ -44,6 +44,8 @@ const kidValidator = v.object({
   // Other lowercased names the hub knows this same child by ("isabella" for
   // "Bella"). Used only for matching — the local profile keeps its own name.
   aliases: v.optional(v.array(v.string())),
+  // Parent-uploaded profile photo (hub file storage), or null.
+  photoUrl: v.optional(v.union(v.string(), v.null())),
 });
 
 const bundleValidator = v.object({
@@ -63,6 +65,7 @@ type HubKid = {
   requestsEnabled: boolean;
   updatedAt: number;
   aliases: string[];
+  photoUrl: string | null;
 };
 type HubBundle = {
   familyCode: string;
@@ -76,6 +79,17 @@ type HubBundle = {
  * Convex validators are strict — an unexpected field from the hub would make
  * the whole apply throw. Shape the raw JSON into exactly what `apply` accepts.
  */
+function hubPhotoUrl(x: unknown): string | null {
+  // Only photos stored on the hub are shown to kids; anything else is dropped.
+  if (typeof x !== "string") return null;
+  try {
+    const u = new URL(x);
+    return u.protocol === "https:" && u.hostname === "adamant-crow-705.convex.cloud" && u.pathname.startsWith("/api/storage/") ? x : null;
+  } catch {
+    return null;
+  }
+}
+
 function shapeBundle(raw: any): HubBundle | null {
   if (!raw || typeof raw !== "object" || typeof raw.familyCode !== "string") return null;
   const kids: HubKid[] = [];
@@ -92,6 +106,7 @@ function shapeBundle(raw: any): HubBundle | null {
       aliases: Array.isArray(k.aliases)
         ? k.aliases.filter((a: unknown) => typeof a === "string" && a.trim()).map(nameKey)
         : [],
+      photoUrl: hubPhotoUrl(k.photoUrl),
     });
   }
   return {
@@ -281,6 +296,7 @@ export const apply = internalMutation({
           createdAt: Date.now(),
         };
         if (kid.pinHash) data.pin = kid.pinHash;
+        if (kid.photoUrl) data.photoUrl = kid.photoUrl;
         await ctx.db.insert("kidProfiles", data as any);
         created++;
         continue;
@@ -325,6 +341,9 @@ export const apply = internalMutation({
       }
       if ((local.accessPaused === true) !== kid.paused) {
         updates.accessPaused = kid.paused;
+      }
+      if ((local.photoUrl ?? null) !== (kid.photoUrl ?? null)) {
+        updates.photoUrl = kid.photoUrl ?? undefined;
       }
       if (Object.keys(updates).length > 0) {
         await ctx.db.patch(local._id, updates);

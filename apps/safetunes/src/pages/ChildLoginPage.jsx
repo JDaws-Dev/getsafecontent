@@ -432,9 +432,13 @@ function ChildLoginPage() {
                     onClick={() => handleProfileSelect(profile)}
                     className="w-36 sm:w-40 flex flex-col items-center gap-3 rounded-3xl bg-white p-5 shadow-[0_8px_30px_rgba(34,29,46,0.08)] ring-1 ring-[#221D2E]/5 transition hover:-translate-y-0.5 hover:shadow-[0_12px_36px_rgba(34,29,46,0.12)] active:scale-[0.98]"
                   >
-                    <div className={`w-20 h-20 ${getColorClass(profile.color)} rounded-full shadow-md flex items-center justify-center`}>
-                      <KidAvatarIcon color={profile.color} className="w-9 h-9 text-white" />
-                    </div>
+                    {profile.photoUrl ? (
+                      <img src={profile.photoUrl} alt="" className="w-20 h-20 rounded-full object-cover shadow-md" />
+                    ) : (
+                      <div className={`w-20 h-20 ${getColorClass(profile.color)} rounded-full shadow-md flex items-center justify-center`}>
+                        <KidAvatarIcon color={profile.color} className="w-9 h-9 text-white" />
+                      </div>
+                    )}
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="truncate text-lg font-semibold text-[#221D2E]">{profile.name}</span>
                       {profile.hasPin && <Lock className="w-4 h-4 shrink-0 text-[#221D2E]/35" aria-label="Has a PIN" />}
@@ -460,9 +464,13 @@ function ChildLoginPage() {
             </button>
 
             <div className="text-center mb-6 sm:mb-8">
-              <div className={`w-20 h-20 ${getColorClass(selectedProfile.color)} rounded-full flex items-center justify-center mx-auto mb-4 shadow-md`}>
-                <KidAvatarIcon color={selectedProfile.color} className="w-9 h-9 text-white" />
-              </div>
+              {selectedProfile.photoUrl ? (
+                <img src={selectedProfile.photoUrl} alt="" className="w-20 h-20 rounded-full object-cover mx-auto mb-4 shadow-md" />
+              ) : (
+                <div className={`w-20 h-20 ${getColorClass(selectedProfile.color)} rounded-full flex items-center justify-center mx-auto mb-4 shadow-md`}>
+                  <KidAvatarIcon color={selectedProfile.color} className="w-9 h-9 text-white" />
+                </div>
+              )}
               <h2 className="text-2xl font-display font-bold text-brand-navy mb-2">{selectedProfile.name}</h2>
               <p className="text-gray-600">Enter your 4-digit PIN</p>
             </div>

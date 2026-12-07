@@ -31,7 +31,7 @@ const APP = "safetube";
 // Bump when `apply` starts writing something new, so every family re-applies
 // once even though the hub bundle hasn't changed. 2 = kid names follow the hub.
 // 3 = hub allowed hours (bedtime) + timezone.
-const FAMILY_SYNC_CODE_VERSION = 3;
+const FAMILY_SYNC_CODE_VERSION = 4; // 4: kid photos
 
 // SafeTube's `ageRange` column is a legacy string with no local writer; the
 // only values in the fleet are SafeTunes' buckets, so we use those.
@@ -74,6 +74,7 @@ const bundleKidValidator = v.object({
   allowedStartTime: v.optional(v.union(v.string(), v.null())),
   allowedEndTime: v.optional(v.union(v.string(), v.null())),
   aliases: v.optional(v.array(v.string())), // lowercased names for the same child
+  photoUrl: v.optional(v.union(v.string(), v.null())), // parent-uploaded photo (hub storage)
   updatedAt: v.optional(v.number()),
 });
 
@@ -95,6 +96,7 @@ type BundleKid = {
   allowedStartTime?: string | null;
   allowedEndTime?: string | null;
   aliases?: string[];
+  photoUrl?: string | null;
   updatedAt?: number;
 };
 type Bundle = {
@@ -104,6 +106,17 @@ type Bundle = {
   updatedAt: number;
   kids: BundleKid[];
 };
+
+/** Only photos stored on the hub are shown to kids; anything else is dropped. */
+function hubPhotoUrl(x: unknown): string | null {
+  if (typeof x !== "string") return null;
+  try {
+    const u = new URL(x);
+    return u.protocol === "https:" && u.hostname === "adamant-crow-705.convex.cloud" && u.pathname.startsWith("/api/storage/") ? x : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Reduce whatever the hub sent to exactly the fields our validator knows. */
 function normalizeBundle(raw: any, familyCode: string): Bundle | null {
@@ -125,6 +138,7 @@ function normalizeBundle(raw: any, familyCode: string): Bundle | null {
       aliases: Array.isArray(k.aliases)
         ? k.aliases.filter((a: unknown): a is string => typeof a === "string").map(normName)
         : [],
+      photoUrl: hubPhotoUrl(k.photoUrl),
       updatedAt: num(k.updatedAt),
     });
   }
@@ -305,6 +319,9 @@ export const apply = internalMutation({
       }
       if (kid.color && profile.color !== kid.color) {
         patch.color = kid.color;
+      }
+      if ((profile.photoUrl ?? null) !== (kid.photoUrl ?? null)) {
+        patch.photoUrl = kid.photoUrl ?? undefined;
       }
       const range = ageToAgeRange(kid.age);
       if (range && profile.ageRange !== range) {

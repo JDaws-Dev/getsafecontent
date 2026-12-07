@@ -112,10 +112,16 @@ export const listMine = query({
       .query("kids")
       .withIndex("by_parent", (q) => q.eq("parentUserId", parentUserId))
       .collect();
-    return rows
+    const live = rows
       .filter((k) => !k.archived)
-      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
-      .map(({ pinHash, ...k }) => ({ ...k, hasPin: !!pinHash }));
+      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    return await Promise.all(
+      live.map(async ({ pinHash, photoStorageId, ...k }) => ({
+        ...k,
+        hasPin: !!pinHash,
+        photoUrl: photoStorageId ? await ctx.storage.getUrl(photoStorageId) : null,
+      })),
+    );
   },
 });
 
@@ -199,6 +205,36 @@ export const setPin = mutation({
     const { kid } = await requireOwnedKid(ctx, args.kidId);
     if (args.pin !== "" && !/^\d{4}$/.test(args.pin)) throw new Error("A PIN is 4 digits.");
     await ctx.db.patch(kid._id, { pinHash: args.pin ? await hashPin(args.pin) : undefined, updatedAt: Date.now() });
+  },
+});
+
+/** One-time upload URL for a child's profile photo (signed-in parents only). */
+export const generatePhotoUploadUrl = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await requireParent(ctx);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
+/** Attach an uploaded photo to a child, or clear it (storageId null). */
+export const setPhoto = mutation({
+  args: { kidId: v.id("kids"), storageId: v.union(v.id("_storage"), v.null()) },
+  handler: async (ctx, args) => {
+    const { kid } = await requireOwnedKid(ctx, args.kidId);
+    if (args.storageId) {
+      const meta = await ctx.db.system.get(args.storageId);
+      if (!meta) throw new Error("That photo didn't upload. Please try again.");
+      if (!(meta.contentType ?? "").startsWith("image/") || meta.size > MAX_PHOTO_BYTES) {
+        await ctx.storage.delete(args.storageId);
+        throw new Error("Please choose a photo (JPG or PNG).");
+      }
+    }
+    const old = kid.photoStorageId;
+    await ctx.db.patch(kid._id, { photoStorageId: args.storageId ?? undefined, updatedAt: Date.now() });
+    if (old && old !== args.storageId) await ctx.storage.delete(old);
   },
 });
 
