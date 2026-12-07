@@ -49,7 +49,7 @@ const steps = [
     icon: KeyRound,
     title: "Show your kids how to get in",
     minutes: "~2 min",
-    body: "On your child's device, open getsafefamily.com/play. Enter your family code (6 letters and numbers, shown at the top of your dashboard). Then they tap Music, Videos or Search, pick their name, and enter their PIN if you set one. One code opens every app.",
+    body: "On your child's device, open getsafefamily.com/play. Enter your family code (6 letters and numbers, shown at the top of your dashboard). Then they tap Music, Videos or Study, pick their name, and enter their PIN if you set one. One code opens every app.",
     tip: "Tip: write the family code on a sticky note on the fridge. Our most-successful families literally do this.",
   },
   {
@@ -298,7 +298,7 @@ export default function SetupPage() {
                 </dt>
                 <dd className="mt-1 ml-7 text-navy/70 text-sm">
                   Send them to <code>getsafefamily.com/play</code>. They enter your family code,
-                  tap the app (Music, Videos or Search), pick their name, and enter their PIN
+                  tap the app (Music, Videos or Study), pick their name, and enter their PIN
                   if they have one. They&rsquo;ll only see what you&rsquo;ve approved.
                 </dd>
               </div>

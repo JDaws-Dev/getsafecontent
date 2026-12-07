@@ -433,7 +433,7 @@ function ChildLoginPage() {
                     className="w-36 sm:w-40 flex flex-col items-center gap-3 rounded-3xl bg-white p-5 shadow-[0_8px_30px_rgba(34,29,46,0.08)] ring-1 ring-[#221D2E]/5 transition hover:-translate-y-0.5 hover:shadow-[0_12px_36px_rgba(34,29,46,0.12)] active:scale-[0.98]"
                   >
                     {profile.photoUrl ? (
-                      <img src={profile.photoUrl} alt="" className="w-20 h-20 rounded-full object-cover shadow-md" />
+                      <img src={profile.photoUrl} alt="" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; e.currentTarget.style.background = '#D9D3E8'; }} className="w-20 h-20 rounded-full object-cover shadow-md" />
                     ) : (
                       <div className={`w-20 h-20 ${getColorClass(profile.color)} rounded-full shadow-md flex items-center justify-center`}>
                         <KidAvatarIcon color={profile.color} className="w-9 h-9 text-white" />
@@ -465,7 +465,7 @@ function ChildLoginPage() {
 
             <div className="text-center mb-6 sm:mb-8">
               {selectedProfile.photoUrl ? (
-                <img src={selectedProfile.photoUrl} alt="" className="w-20 h-20 rounded-full object-cover mx-auto mb-4 shadow-md" />
+                <img src={selectedProfile.photoUrl} alt="" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; e.currentTarget.style.background = '#D9D3E8'; }} className="w-20 h-20 rounded-full object-cover mx-auto mb-4 shadow-md" />
               ) : (
                 <div className={`w-20 h-20 ${getColorClass(selectedProfile.color)} rounded-full flex items-center justify-center mx-auto mb-4 shadow-md`}>
                   <KidAvatarIcon color={selectedProfile.color} className="w-9 h-9 text-white" />

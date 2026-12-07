@@ -128,6 +128,7 @@ export function BlogListClient({
                   <div className="flex items-center text-sm text-navy/50">
                     <Calendar className="w-4 h-4 mr-1.5" />
                     {new Date(visibleFeatured.date).toLocaleDateString("en-US", {
+                      timeZone: "UTC",
                       month: "long",
                       day: "numeric",
                       year: "numeric",
@@ -174,6 +175,7 @@ export function BlogListClient({
                   <span className="text-navy/50 flex items-center">
                     <Calendar className="w-3.5 h-3.5 mr-1" />
                     {new Date(post.date).toLocaleDateString("en-US", {
+                      timeZone: "UTC",
                       month: "short",
                       day: "numeric",
                     })}

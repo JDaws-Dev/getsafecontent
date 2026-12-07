@@ -78,7 +78,7 @@ export default function SearchHeader({
           )}
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-gray-800">
             {selectedProfile.photoUrl ? (
-              <img src={selectedProfile.photoUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
+              <img src={selectedProfile.photoUrl} alt="" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; e.currentTarget.style.background = '#D9D3E8'; }} className="w-7 h-7 rounded-full object-cover" />
             ) : (
               <div
                 className={`w-7 h-7 rounded-full flex items-center justify-center ${getColorClass(selectedProfile.color)}`}

@@ -2355,7 +2355,7 @@ function ChildDashboard({ onLogout }) {
             {/* Logo & Title */}
             <div className="flex items-center gap-3">
               {kidPhoto ? (
-                <img src={kidPhoto} alt="" className="w-12 h-12 rounded-full object-cover shadow-lg" />
+                <img src={kidPhoto} alt="" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; e.currentTarget.style.background = '#D9D3E8'; }} className="w-12 h-12 rounded-full object-cover shadow-lg" />
               ) : (
                 <div className={`w-12 h-12 rounded-full ${getColorClass(kidProfile.color)} flex items-center justify-center text-white p-2 shadow-lg`}>
                   {getAvatarIcon(kidProfile.avatar)}
@@ -4833,7 +4833,7 @@ function ChildDashboard({ onLogout }) {
               {/* Profile Info */}
               <div className="flex items-center gap-4 p-4 bg-accent-50 rounded-xl">
                 {kidPhoto ? (
-                  <img src={kidPhoto} alt="" className="w-16 h-16 rounded-full object-cover shadow-lg" />
+                  <img src={kidPhoto} alt="" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; e.currentTarget.style.background = '#D9D3E8'; }} className="w-16 h-16 rounded-full object-cover shadow-lg" />
                 ) : (
                   <div className={`w-16 h-16 rounded-full ${getColorClass(kidProfile.color)} flex items-center justify-center text-white p-3 shadow-lg`}>
                     {getAvatarIcon(kidProfile.avatar)}

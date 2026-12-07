@@ -87,6 +87,12 @@ export default function Header() {
               <ThemeToggle />
             </span>
             <Link
+              href="/play"
+              className="hidden sm:inline-flex text-sm font-medium text-navy/70 hover:text-navy transition-colors px-2 py-2 whitespace-nowrap"
+            >
+              Kids
+            </Link>
+            <Link
               href="/login"
               className="hidden sm:inline-flex text-sm font-medium text-navy/70 hover:text-navy transition-colors px-2 py-2 whitespace-nowrap"
             >
@@ -139,6 +145,13 @@ export default function Header() {
                 <span>Blog</span>
               </Link>
               <div className="my-2 border-t border-navy/10" />
+              <Link
+                href="/play"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-3 px-3 py-3 rounded-lg text-base font-medium text-navy hover:bg-navy/5 transition-colors"
+              >
+                <span>Kids: open your apps</span>
+              </Link>
               <Link
                 href="/login"
                 onClick={() => setMobileMenuOpen(false)}

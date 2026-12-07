@@ -16,7 +16,7 @@ const AVATAR_BG = {
 };
 function KidBadge({ color, size, photoUrl }) {
   if (photoUrl) {
-    return <img src={photoUrl} alt="" className={`${size === 'lg' ? 'w-10 h-10' : 'w-8 h-8'} rounded-full shadow-sm flex-shrink-0 object-cover`} />;
+    return <img src={photoUrl} alt="" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; e.currentTarget.style.background = '#D9D3E8'; }} className={`${size === 'lg' ? 'w-10 h-10' : 'w-8 h-8'} rounded-full shadow-sm flex-shrink-0 object-cover`} />;
   }
   return (
     <div className={`${size === 'lg' ? 'w-10 h-10' : 'w-8 h-8'} rounded-full shadow-sm flex-shrink-0 flex items-center justify-center ${AVATAR_BG[color] || 'bg-accent-500'}`}>

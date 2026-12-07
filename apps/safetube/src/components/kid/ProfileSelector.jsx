@@ -135,7 +135,7 @@ export default function ProfileSelector({ profiles, onSelect, familyCode, onChan
         {selectedProfile ? (
           <div className="text-center">
             {selectedProfile.photoUrl ? (
-              <img src={selectedProfile.photoUrl} alt="" className="w-24 h-24 mx-auto mb-4 rounded-full object-cover shadow-lg" />
+              <img src={selectedProfile.photoUrl} alt="" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; e.currentTarget.style.background = '#D9D3E8'; }} className="w-24 h-24 mx-auto mb-4 rounded-full object-cover shadow-lg" />
             ) : (
               <div className={`w-24 h-24 mx-auto mb-4 rounded-full ${getColorClass(selectedProfile.color)} flex items-center justify-center shadow-lg`}>
                 <KidAvatarIcon color={selectedProfile.color} className="w-11 h-11 text-white" />
@@ -202,7 +202,7 @@ export default function ProfileSelector({ profiles, onSelect, familyCode, onChan
                     className="w-36 sm:w-40 flex flex-col items-center gap-3 rounded-3xl bg-white p-5 shadow-[0_8px_30px_rgba(34,29,46,0.08)] ring-1 ring-[#221D2E]/5 transition hover:-translate-y-0.5 hover:shadow-[0_12px_36px_rgba(34,29,46,0.12)] active:scale-[0.98] disabled:opacity-50"
                   >
                     {profile.photoUrl ? (
-                      <img src={profile.photoUrl} alt="" className="w-20 h-20 rounded-full object-cover shadow-md" />
+                      <img src={profile.photoUrl} alt="" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; e.currentTarget.style.background = '#D9D3E8'; }} className="w-20 h-20 rounded-full object-cover shadow-md" />
                     ) : (
                       <div className={`w-20 h-20 rounded-full shadow-md flex items-center justify-center ${getColorClass(profile.color)}`}>
                         <KidAvatarIcon color={profile.color} className="w-9 h-9 text-white" />

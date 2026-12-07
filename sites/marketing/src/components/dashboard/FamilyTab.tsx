@@ -214,7 +214,7 @@ export function FamilyTab() {
                 )}
                 <div className="flex items-center gap-4">
                   {k.photoUrl && (
-                    <button onClick={() => run(() => setKidPhoto({ kidId: k._id, storageId: null }))} className="h-10 text-sm font-semibold text-navy/70 hover:text-navy">Remove photo</button>
+                    <button onClick={() => { if (confirm(`Remove ${k.name}'s photo?`)) run(() => setKidPhoto({ kidId: k._id, storageId: null })); }} className="h-10 text-sm font-semibold text-navy/70 hover:text-navy">Remove photo</button>
                   )}
                   <button onClick={() => { const next = prompt(`What should ${k.name} be called in every app?`, k.name)?.trim(); if (next && next !== k.name) run(() => updateKid({ kidId: k._id, name: next })); }} className="h-10 text-sm font-semibold text-navy/70 hover:text-navy">Rename</button>
                   <button onClick={() => { if (confirm(`Remove ${k.name} from your family? Their history stays, but they'll disappear from every app.`)) run(() => archiveKid({ kidId: k._id })); }} className="h-10 text-sm text-red-700/70 hover:text-red-700">Remove</button>
