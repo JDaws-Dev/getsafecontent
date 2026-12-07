@@ -46,7 +46,7 @@ function LandingPageSimple() {
           "name": "How do I know if my child searches for bad content on Apple Music?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Apple Music doesn't notify parents of searches. SafeTunes notifies you instantly when your child searches for content outside their approved library. You see exactly what they searched for, and the search is automatically blocked."
+            "text": "Apple Music doesn't notify parents of searches. SafeTunes emails you when your child searches for content outside their approved library. You see exactly what they searched for, and the search is automatically blocked."
           }
         }
       ]
@@ -162,8 +162,6 @@ function LandingPageSimple() {
                   <svg className="w-5 h-5 text-green-400" fill="currentColor" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                   </svg>
-                  <span>Trusted by families worldwide</span>
-                  <span className="text-gray-500">•</span>
                   <span>COPPA Compliant</span>
                   <span className="text-gray-500">•</span>
                   <span>No Data Selling</span>
@@ -309,7 +307,7 @@ function LandingPageSimple() {
                   </span>
                   <h3 className="text-2xl font-bold text-gray-900 mb-2">They Browse Safely</h3>
                   <p className="text-gray-600 mb-4">
-                    Your kids log in at getsafefamily.com/play with a PIN. They can only browse and play music you've approved. Simple, safe, no workarounds.
+                    Your kids sign in at getsafefamily.com/play with your family code and their PIN. They can only browse and play music you've approved. Simple, safe, no workarounds.
                   </p>
                 </div>
                 <div className="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
@@ -367,7 +365,7 @@ function LandingPageSimple() {
                 <div className="text-center">
                   <div className="inline-flex items-center justify-center w-10 h-10 bg-green-600 text-white rounded-full font-bold text-lg mb-3">1</div>
                   <h4 className="font-bold text-gray-900 mb-1">She taps "Request"</h4>
-                  <p className="text-sm text-gray-500 mb-3">Your phone buzzes instantly</p>
+                  <p className="text-sm text-gray-500 mb-3">You get an email within the hour</p>
                   <div className="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
                     <img
                       src={withBase("/screenshots/KID_REQUEST.png")}
@@ -435,7 +433,7 @@ function LandingPageSimple() {
                 </span>
                 <h3 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2">Know When They Search for Bad Content</h3>
                 <p className="text-gray-600 max-w-2xl mx-auto">
-                  If your child searches for something outside their approved library, they see a friendly message—and you get notified instantly.
+                  If your child searches for something outside their approved library, they see a friendly message—and you get an email about it.
                 </p>
               </div>
 
@@ -549,13 +547,6 @@ function LandingPageSimple() {
                       </div>
                       <p className="text-green-300 text-xs font-semibold">After</p>
                     </div>
-                  </div>
-                  {/* Testimonial */}
-                  <div className="bg-white/10 rounded-lg p-4 text-center">
-                    <p className="text-amber-100 text-sm">
-                      "The album cover had a half-naked woman on it. Now my daughter just sees a music note icon. Problem solved."
-                    </p>
-                    <p className="text-amber-200 text-xs mt-2">— Rachel T., Mom of 2, Florida</p>
                   </div>
                 </div>
               </div>
@@ -678,7 +669,7 @@ function LandingPageSimple() {
               </div>
               <h3 className="text-xl font-bold text-gray-900 mb-3">Your Kid Logs In & Plays</h3>
               <p className="text-gray-600 mb-4">
-                Emma goes to getsafefamily.com/play. Types her 4-digit PIN. Sees 50 approved albums. Taps play. That's it.
+                Emma goes to getsafefamily.com/play. Types the family code, taps her name, enters her PIN. Sees 50 approved albums. Taps play. That's it.
               </p>
               <div className="bg-blue-50 rounded-lg p-3 text-left">
                 <p className="text-blue-800 text-sm font-medium">Key point:</p>
@@ -747,62 +738,6 @@ function LandingPageSimple() {
         </div>
       </section>
 
-      {/* Testimonials - Social Proof */}
-      <section className="py-16 bg-accent-600">
-        <div className="container mx-auto px-4">
-          <div className="max-w-5xl mx-auto">
-            <h2 className="text-2xl font-bold text-center text-white mb-8">What Parents Are Saying</h2>
-
-            <div className="grid md:grid-cols-3 gap-6">
-              {/* Testimonial 1 */}
-              <div className="bg-white/10 backdrop-blur-sm rounded-xl p-6 border border-white/20">
-                <div className="flex gap-1 mb-3">
-                  {[...Array(5)].map((_, i) => (
-                    <svg key={i} className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                    </svg>
-                  ))}
-                </div>
-                <p className="text-white italic mb-4">
-                  "I walked in on my 11-year-old listening to WAP. That same night I set up SafeTunes. Now she has 400+ songs she loves, and I finally have peace of mind."
-                </p>
-                <p className="text-accent-200 font-medium text-sm">— Jennifer M., Mom of 2</p>
-              </div>
-
-              {/* Testimonial 2 */}
-              <div className="bg-white/10 backdrop-blur-sm rounded-xl p-6 border border-white/20">
-                <div className="flex gap-1 mb-3">
-                  {[...Array(5)].map((_, i) => (
-                    <svg key={i} className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                    </svg>
-                  ))}
-                </div>
-                <p className="text-white italic mb-4">
-                  "My teen actually ASKED to use this instead of fighting me. He likes picking albums to request, and I like knowing exactly what he's listening to."
-                </p>
-                <p className="text-accent-200 font-medium text-sm">— David R., Dad of 1, Texas</p>
-              </div>
-
-              {/* Testimonial 3 */}
-              <div className="bg-white/10 backdrop-blur-sm rounded-xl p-6 border border-white/20">
-                <div className="flex gap-1 mb-3">
-                  {[...Array(5)].map((_, i) => (
-                    <svg key={i} className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                    </svg>
-                  ))}
-                </div>
-                <p className="text-white italic mb-4">
-                  "No more fighting over music. I approved 200 albums the first week. Now my 8-year-old just plays without me worrying. Total game-changer."
-                </p>
-                <p className="text-accent-200 font-medium text-sm">— Michelle K., Mom of 3, California</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* FAQ - Gray section */}
       <section className="py-16 bg-gray-100">
         <div className="container mx-auto px-4">
@@ -835,7 +770,7 @@ function LandingPageSimple() {
 
               <div className="bg-accent-50 rounded-xl p-5 shadow-sm border-2 border-accent-200">
                 <h3 className="font-bold text-accent-900 mb-2">What if my child searches for inappropriate content?</h3>
-                <p className="text-accent-800">You get notified instantly. The search is blocked and they see encouragement instead of shame.</p>
+                <p className="text-accent-800">You get an email about it. The search is blocked and they see encouragement instead of shame.</p>
               </div>
 
               <div className="bg-white rounded-xl p-5 shadow-sm">
@@ -936,19 +871,7 @@ function LandingPageSimple() {
         <div className="container mx-auto px-4">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <p className="text-sm">&copy; 2026 SafeTunes. All rights reserved.</p>
-              {/* Instagram Link */}
-              <a
-                href="https://instagram.com/getsafetunes"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-white transition"
-                title="Follow us on Instagram"
-              >
-                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
-                </svg>
-              </a>
+              <p className="text-sm">&copy; 2026 Safe Family. All rights reserved.</p>
             </div>
             <div className="flex gap-6 text-sm">
               <Link to="/privacy" className="hover:text-white transition">Privacy</Link>

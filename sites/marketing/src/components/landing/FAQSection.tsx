@@ -22,12 +22,12 @@ const faqs: FAQItem[] = [
   {
     question: "What ages is this for?",
     answer:
-      "Safe Family works great for kids ages 4-14. Younger kids benefit from fully curated content, while older kids appreciate having access to \"real\" platforms (not kiddie apps) with reasonable guardrails. You can create separate profiles with different approval levels for each child.",
+      "Safe Family works great for kids ages 4-16. Younger kids benefit from fully curated content, while older kids appreciate having access to \"real\" platforms (not kiddie apps) with reasonable guardrails. You can create separate profiles with different approval levels for each child.",
   },
   {
     question: "What if I want to cancel?",
     answer:
-      "Cancel anytime with one click—no phone calls, no hoops to jump through. You'll keep access through the end of your billing period. Plus, we offer a 30-day money-back guarantee, no questions asked.",
+      "Cancel anytime online—no phone calls, no hoops to jump through. You'll keep access through the end of your billing period. Plus, we offer a 30-day money-back guarantee, no questions asked.",
   },
   {
     question: "Does it work on all devices?",

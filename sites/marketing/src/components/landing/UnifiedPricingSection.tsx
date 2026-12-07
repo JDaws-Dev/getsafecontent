@@ -19,9 +19,9 @@ const apps = [
 const includedFeatures = [
   "Unlimited kid profiles for the whole family",
   "Parent visibility into every kid request and search",
-  "No ads, no data sold, no surprises",
+  "No ads from us, and we never sell your data",
   `${TRIAL_DAYS}-day free trial — no credit card required to start`,
-  "Cancel anytime in one click",
+  "Cancel anytime online",
   "30-day money-back guarantee",
 ];
 

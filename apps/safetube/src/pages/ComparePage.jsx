@@ -592,13 +592,6 @@ export default function ComparePage() {
               </div>
             </div>
 
-            {/* Quote */}
-            <div className="bg-accent-50 rounded-2xl p-6 border-2 border-accent-200 max-w-3xl mx-auto">
-              <p className="text-lg text-gray-800 italic text-center mb-4">
-                "My 10-year-old was embarrassed to use YouTube Kids at a friend's house. Now with SafeTube, she watches Mark Rober and Veritasium—content I'm actually happy about."
-              </p>
-              <p className="text-center text-gray-600 font-medium">— Sarah M., Parent of 2</p>
-            </div>
           </div>
         </div>
       </section>

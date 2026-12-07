@@ -4,7 +4,6 @@ import StickyMobileCTA from "@/components/layout/StickyMobileCTA";
 import Hero from "@/components/landing/Hero";
 import ProblemSolutionSection from "@/components/landing/ProblemSolutionSection";
 import AppCards from "@/components/landing/AppCards";
-import Testimonials from "@/components/landing/Testimonials";
 import FAQSection from "@/components/landing/FAQSection";
 import PricingSection from "@/components/landing/PricingSection";
 
@@ -23,8 +22,6 @@ export default function Home() {
         {/* 3. The 3 apps — broad strokes only. Deep dives live on each app's own LP. */}
         <AppCards />
 
-        {/* 4. Social Proof - Testimonials */}
-        <Testimonials />
 
         {/* 5. FAQ - Address objections */}
         <FAQSection />

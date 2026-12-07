@@ -17,7 +17,7 @@ const features = [
   },
   {
     icon: Brain,
-    title: 'Every answer is safe. Period.',
+    title: 'Every answer is checked first.',
     description: 'No links to click, no websites to wander into. Your child gets a direct, age-appropriate explanation — and nothing else. You never have to wonder what they saw.',
   },
   {
@@ -661,7 +661,7 @@ export default function LandingPage() {
               You set the boundaries. They explore with freedom.
             </h2>
             <p className="text-gray-600 text-lg max-w-2xl mx-auto">
-              Every feature exists to answer one question: "Is my child safe right now?" The answer is always yes.
+              Every feature exists to answer one question: "Is my child safe right now?"
             </p>
           </div>
           {/* Primary features - large hero cards */}
@@ -894,7 +894,7 @@ export default function LandingPage() {
         <div className="max-w-5xl mx-auto">
           <div className="text-center mb-10 sm:mb-12">
             <h2 className="font-display text-3xl sm:text-4xl font-bold text-brand-navy mb-4">Less than a coffee per month</h2>
-            <p className="text-gray-600 text-lg">$4.99/month for SafeStudy, SafeTunes and SafeTube together. Cancel in 2 clicks, anytime.</p>
+            <p className="text-gray-600 text-lg">$4.99/month for SafeStudy, SafeTunes and SafeTube together. Cancel anytime online.</p>
           </div>
 
           <div className="max-w-md mx-auto">
@@ -1016,7 +1016,7 @@ export default function LandingPage() {
               <ArrowRight className="w-5 h-5" />
             </Link>
           </div>
-          <p className="text-accent-200 text-sm mt-4">$4.99/mo after trial for SafeStudy, SafeTunes and SafeTube. No credit card to start. Cancel in 2 clicks.</p>
+          <p className="text-accent-200 text-sm mt-4">$4.99/mo after trial for SafeStudy, SafeTunes and SafeTube. No credit card to start. Cancel anytime online.</p>
 
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-white/80 mt-6">
             <span className="flex items-center gap-1.5">
