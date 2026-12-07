@@ -40,6 +40,12 @@ export const getKidProfilesByFamilyCode = query({
       return null;
     }
 
+    // New trial whose parent hasn't confirmed their email: no kid sign-in yet
+    // (a kid could otherwise make their own parent account).
+    if (user.kidDoorHold) {
+      return { userId: user._id, familyName: user.name, profiles: [], confirmEmailPending: true };
+    }
+
     // Then get all kid profiles for that user
     const profiles = await ctx.db
       .query("kidProfiles")

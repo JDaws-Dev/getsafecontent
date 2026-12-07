@@ -18,8 +18,15 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { SafeFamilyLogo } from "@/components/brand/Brand";
 import { isRetiredApp } from "@/lib/retiredApps";
+import { useAction, useMutation } from "convex/react";
+import { api } from "../../../../convex/_generated/api";
 
 const CODE_KEY = "safefamily_family_code";
+// Kid-door lock (Dec 2026): the first family code used on a device owns it.
+// Switching to another family needs a parent password from the owning family
+// (convex/kidDoor.ts). The apps read this key too and refuse other codes.
+// "Not you?", "Change" and a bad code never clear it on their own.
+const LOCK_KEY = "safefamily_door_lock";
 const LAST_APP_KEY = "safefamily_last_kid_app";
 // Each app's remembered signed-in kid on this device (apps/*/src). Cleared by
 // "Not you?" so the next kid picks their own name.
@@ -119,6 +126,10 @@ export default function PlayPage() {
   const [codeError, setCodeError] = useState("");
   // Tabs whose app has no family for this code (see BAD_KEY).
   const [notSetUp, setNotSetUp] = useState<string[]>([]);
+  // A different family's code was offered on a locked device.
+  const [pendingSwitch, setPendingSwitch] = useState<string | null>(null);
+  const lockOf = () => { try { const l = localStorage.getItem(LOCK_KEY); return l && l.length === 6 ? l : null; } catch { return null; } };
+  const setLock = (c: string | null) => { try { if (c) localStorage.setItem(LOCK_KEY, c); else localStorage.removeItem(LOCK_KEY); } catch { /* ignore */ } };
   useEffect(() => {
     if (search.get("bad") === "1") setCodeError("We couldn't find that family code. Check it with a parent and try again.");
   }, [search]);
@@ -128,8 +139,15 @@ export default function PlayPage() {
   useEffect(() => {
     try {
       const fromUrl = normalize(search.get("fc") || "");
-      if (fromUrl.length === 6) {
+      const lock = lockOf();
+      if (fromUrl.length === 6 && lock && fromUrl !== lock) {
+        // Another family's code on this device: needs the owner's password.
+        localStorage.setItem(CODE_KEY, lock);
+        setCode(lock);
+        setPendingSwitch(fromUrl);
+      } else if (fromUrl.length === 6) {
         localStorage.setItem(CODE_KEY, fromUrl);
+        if (!lock) setLock(fromUrl);
         setCode(fromUrl);
       } else {
         const saved = localStorage.getItem(CODE_KEY);
@@ -137,10 +155,16 @@ export default function PlayPage() {
         // kid-app-manifest): its first launch has empty storage of its own.
         // Only a seed: a code this device already remembers wins.
         const seed = normalize(search.get("homefc") || "");
-        if (saved && saved.length === 6) setCode(saved);
-        else if (seed.length === 6) {
-          localStorage.setItem(CODE_KEY, seed);
-          setCode(seed);
+        if (saved && saved.length === 6) {
+          // Devices that used the door before the lock: their code owns them.
+          if (!lock) setLock(saved);
+          if (lock && saved !== lock) { localStorage.setItem(CODE_KEY, lock); setCode(lock); }
+          else setCode(saved);
+        } else if (seed.length === 6) {
+          const use = lock ?? seed;
+          localStorage.setItem(CODE_KEY, use);
+          if (!lock) setLock(seed);
+          setCode(use);
         } else setCode(null);
       }
     } catch { /* storage unavailable */ }
@@ -183,6 +207,9 @@ export default function PlayPage() {
     e.preventDefault();
     const c = normalize(input);
     if (c.length !== 6) return;
+    const lock = lockOf();
+    if (lock && c !== lock) { setPendingSwitch(c); return; }
+    if (!lock) setLock(c);
     try { localStorage.setItem(CODE_KEY, c); } catch { /* ignore */ }
     setCodeError("");
     setCode(c);
@@ -242,6 +269,8 @@ export default function PlayPage() {
         try {
           if (code) sessionStorage.setItem(BAD_KEY, JSON.stringify({ code }));
           localStorage.removeItem(LAST_APP_KEY);
+          // No family has this code at all, so it can't own the device.
+          if (code && lockOf() === code) setLock(null);
         } catch { /* ignore */ }
         forget("bad-code");
       }
@@ -260,6 +289,30 @@ export default function PlayPage() {
   }, [active, code, kidEpoch]);
 
   if (!ready) return <div className="min-h-screen bg-cream" />;
+
+  const lockedTo = pendingSwitch ? lockOf() : null;
+  if (pendingSwitch && lockedTo) {
+    return (
+      <SwitchFamily
+        fromCode={lockedTo}
+        toCode={pendingSwitch}
+        solo={solo}
+        onCancel={() => { setPendingSwitch(null); setInput(""); router.replace(solo ? soloHref : "/play"); }}
+        onUnlocked={() => {
+          const to = pendingSwitch;
+          setLock(to);
+          try {
+            localStorage.setItem(CODE_KEY, to);
+            for (const k of KID_SESSION_KEYS) localStorage.removeItem(k);
+          } catch { /* ignore */ }
+          savePass(null);
+          setPendingSwitch(null);
+          setCode(to);
+          router.replace(solo ? soloHref : "/play");
+        }}
+      />
+    );
+  }
 
   // No code yet: the one place a kid ever types it.
   if (!code) {
@@ -280,7 +333,7 @@ export default function PlayPage() {
               autoCapitalize="characters"
               autoComplete="off"
               placeholder="ABC123"
-              className="h-16 rounded-2xl border-2 border-navy/10 text-center font-mono text-3xl font-bold tracking-[0.3em] text-navy focus:border-navy/40 outline-none"
+              className="h-16 rounded-2xl border-2 border-navy/10 text-center font-mono text-3xl font-bold tracking-[0.3em] text-navy placeholder:text-navy/15 placeholder:font-normal focus:border-navy/40 outline-none"
               aria-label="Family code"
             />
             <button type="submit" disabled={input.length !== 6} className="h-14 rounded-full bg-gradient-to-br from-[#F5A962] to-[#E88B6A] text-white text-lg font-bold disabled:opacity-40">
@@ -413,5 +466,68 @@ function Header({ code, onForget, onSwitchKid, slim }: { code?: string; onForget
         {!code && <Link href="/login" className="text-navy/50 hover:text-navy font-semibold">Parents</Link>}
       </div>
     </header>
+  );
+}
+
+// Shown when a locked device is offered another family's code. A parent from
+// the family that owns the device types their Safe Family password.
+function SwitchFamily({ fromCode, toCode, solo, onCancel, onUnlocked }: {
+  fromCode: string; toCode: string; solo: boolean; onCancel: () => void; onUnlocked: () => void;
+}) {
+  const unlock = useAction(api.kidDoor.unlock);
+  const report = useMutation(api.kidDoor.reportSwitchAttempt);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const reported = useRef(false);
+  useEffect(() => {
+    if (reported.current) return;
+    reported.current = true;
+    report({ fromCode, toCode }).catch(() => { /* best effort */ });
+  }, [report, fromCode, toCode]);
+
+  const go = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!password || busy) return;
+    setBusy(true); setError("");
+    try {
+      const r = await unlock({ fromCode, password });
+      if (r.ok) onUnlocked();
+      else setError(r.error || "That password isn't right.");
+    } catch {
+      setError("Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-h-[100dvh] bg-cream flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+      <Header slim={solo} />
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 pb-16">
+        <form onSubmit={go} className="w-full max-w-sm bg-white rounded-3xl shadow-[0_8px_30px_rgba(34,29,46,0.10)] p-6 sm:p-8 flex flex-col gap-4 text-center">
+          <h1 className="text-2xl font-bold text-navy">This device belongs to another family</h1>
+          <p className="text-navy/60">
+            To switch it to a different family code, a parent from the family already using it needs to type their Safe Family password.
+          </p>
+          {error && <p role="alert" className="rounded-2xl bg-[#F0603A]/10 px-4 py-3 text-sm font-semibold text-[#B8401F]">{error}</p>}
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => { setPassword(e.target.value); if (error) setError(""); }}
+            autoComplete="off"
+            placeholder="Parent password"
+            className="h-14 rounded-2xl border-2 border-navy/10 px-4 text-lg text-navy focus:border-navy/40 outline-none"
+            aria-label="Parent password"
+          />
+          <button type="submit" disabled={!password || busy} className="h-14 rounded-full bg-navy text-white text-lg font-bold disabled:opacity-40">
+            {busy ? "Checking..." : "Switch family"}
+          </button>
+          <button type="button" onClick={onCancel} className="text-navy/60 font-medium py-2">
+            Go back
+          </button>
+        </form>
+      </main>
+    </div>
   );
 }

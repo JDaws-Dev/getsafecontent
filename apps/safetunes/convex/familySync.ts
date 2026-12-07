@@ -119,6 +119,7 @@ const bundleValidator = v.object({
   kids: v.array(bundleKidValidator),
   // Lowercased names of kids the parent removed on the hub.
   removedKids: v.optional(v.array(v.string())),
+  kidDoorHold: v.optional(v.boolean()),
 });
 
 type BundleKid = {
@@ -141,6 +142,7 @@ type Bundle = {
   updatedAt: number;
   kids: BundleKid[];
   removedKids: string[];
+  kidDoorHold: boolean;
 };
 
 /** Only photos stored on the hub are shown to kids; anything else is dropped. */
@@ -165,6 +167,7 @@ function normalizeBundle(raw: any): Bundle | null {
       ? raw.alertEmails.filter((e: unknown) => typeof e === "string")
       : [],
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : 0,
+    kidDoorHold: raw.kidDoorHold === true,
     removedKids: Array.isArray(raw.removedKids)
       ? raw.removedKids.filter((n: unknown) => typeof n === "string").map((n: string) => normName(n))
       : [],
@@ -356,6 +359,7 @@ export const apply = internalMutation({
     const parentPatch: Record<string, unknown> = {
       familySyncAppliedAt: bundle.updatedAt > 0 ? bundle.updatedAt : Date.now(),
       familySyncVersion: FAMILY_SYNC_CODE_VERSION,
+      kidDoorHold: bundle.kidDoorHold ? true : undefined,
     };
     if (!parent.timezone && bundle.timezone) parentPatch.timezone = bundle.timezone;
     await ctx.db.patch(parent._id, parentPatch);

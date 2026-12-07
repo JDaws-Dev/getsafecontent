@@ -113,8 +113,18 @@ export default defineSchema({
     // Unified family code shared across all 4 apps. Source of truth for
     // kid-login codes. Apps sync to this value during provisioning.
     familyCode: v.optional(v.string()),
+
+    // Email confirmation for card-less trials (Dec 2026). While pending, the
+    // parent can use the dashboard but kids can't sign in to any app: a kid
+    // could otherwise make a throwaway parent account and approve anything.
+    emailConfirmPending: v.optional(v.boolean()),
+    emailConfirmTokenHash: v.optional(v.string()),
+    emailConfirmSentAt: v.optional(v.number()),
+    emailConfirmSends: v.optional(v.number()),
+    emailConfirmedAt: v.optional(v.number()),
   })
     .index("email", ["email"]) // Required by Convex Auth
+    .index("by_email_confirm_token", ["emailConfirmTokenHash"])
     .index("phone", ["phone"]) // Required by Convex Auth
     .index("by_stripe_customer_id", ["stripeCustomerId"])
     .index("by_stripe_subscription_id", ["stripeSubscriptionId"])
@@ -234,6 +244,17 @@ export default defineSchema({
   // across isolates (the in-memory per-IP limit in authEndpoints.ts doesn't).
   // Rows older than a day are deleted by passwordReset.cleanupExpiredTokens.
   // One row per kid-photo upload URL handed out, for the hourly cap.
+  // Kid-door lock: password tries to move a kid's device to another family,
+  // and the alert emails sent to the family that owns the device.
+  kidDoorUnlockTries: defineTable({
+    familyCode: v.string(),
+    at: v.number(),
+  }).index("by_family_and_at", ["familyCode", "at"]),
+  kidDoorAlerts: defineTable({
+    familyCode: v.string(),
+    at: v.number(),
+  }).index("by_family_and_at", ["familyCode", "at"]),
+
   photoUploads: defineTable({
     parentUserId: v.id("users"),
     at: v.number(),

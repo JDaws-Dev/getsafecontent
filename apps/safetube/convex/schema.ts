@@ -35,6 +35,7 @@ export default defineSchema({
     // Central accounts sync
     centralAccessCacheExpiry: v.optional(v.number()), // When central access cache expires (for 5-min caching)
     familySyncAppliedAt: v.optional(v.number()), // hub bundle.updatedAt last applied by familySync.apply
+    kidDoorHold: v.optional(v.boolean()), // parent hasn't confirmed their email: kids can't sign in
     familySyncBootstrappedAt: v.optional(v.number()), // when this app handed its kids up to the hub (once)
     // familySync code version that last applied the bundle; a newer version re-applies once.
     familySyncVersion: v.optional(v.number()),

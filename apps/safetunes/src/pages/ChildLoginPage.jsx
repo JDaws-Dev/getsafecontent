@@ -18,6 +18,19 @@ function ChildLoginPage() {
   const isNativeApp = useIsNativeApp();
   const [step, setStep] = useState('family-code'); // 'family-code', 'select-profile', 'enter-pin', 'dashboard'
   const [familyCode, setFamilyCode] = useState('');
+
+  // Kid-door lock (Dec 2026): this device belongs to the first family code the
+  // kid door saw. Another family's code goes back to the door, which asks for
+  // that family's parent password (sites/marketing/src/app/play).
+  useEffect(() => {
+    const c = String(familyCode || '').trim().toUpperCase();
+    if (c.length !== 6) return;
+    let lock = null;
+    try { lock = localStorage.getItem('safefamily_door_lock'); } catch { /* ignore */ }
+    if (lock && lock.length === 6 && lock !== c) {
+      try { window.top.location.href = `/play?fc=${encodeURIComponent(c)}`; } catch { window.location.href = `/play?fc=${encodeURIComponent(c)}`; }
+    }
+  }, [familyCode]);
   const [savedFamilyCode, setSavedFamilyCode] = useState('');
   const [selectedProfile, setSelectedProfile] = useState(null);
   const [pin, setPin] = useState('');
@@ -422,7 +435,9 @@ function ChildLoginPage() {
 
             {familyData.profiles.length === 0 ? (
               <div className="mt-8 bg-white rounded-3xl shadow-[0_8px_30px_rgba(34,29,46,0.08)] p-8 text-center max-w-sm">
-                <p className="text-gray-600">No profiles found. Ask your parent to create a profile for you!</p>
+                <p className="text-gray-600">{familyData.confirmEmailPending
+                  ? 'Almost ready! Ask your parent to confirm their email. We sent them a link.'
+                  : 'No profiles found. Ask your parent to create a profile for you!'}</p>
               </div>
             ) : (
               <div className="mt-8 flex flex-wrap justify-center gap-4 sm:gap-6">

@@ -53,6 +53,19 @@ export default function KidPlayer() {
 
   // State
   const [familyCode, setFamilyCode] = useState(urlFamilyCode || '');
+
+  // Kid-door lock (Dec 2026): this device belongs to the first family code the
+  // kid door saw. Another family's code goes back to the door, which asks for
+  // that family's parent password (sites/marketing/src/app/play).
+  useEffect(() => {
+    const c = String(familyCode || '').trim().toUpperCase();
+    if (c.length !== 6) return;
+    let lock = null;
+    try { lock = localStorage.getItem('safefamily_door_lock'); } catch { /* ignore */ }
+    if (lock && lock.length === 6 && lock !== c) {
+      try { window.top.location.href = `/play?fc=${encodeURIComponent(c)}`; } catch { window.location.href = `/play?fc=${encodeURIComponent(c)}`; }
+    }
+  }, [familyCode]);
   const [codeInput, setCodeInput] = useState('');
   const [selectedProfile, setSelectedProfile] = useState(null);
   // Short-lived proof that this device signed in as selectedProfile (PIN or
@@ -437,6 +450,7 @@ export default function KidPlayer() {
     return (
       <ProfileSelector
         profiles={kidProfiles || []}
+        confirmEmailPending={!!kidProfilesData?.confirmEmailPending}
         onSelect={handleProfileSelect}
         familyCode={familyCode}
         onChangeCode={() => setFamilyCode('')}

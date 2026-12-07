@@ -22,6 +22,9 @@ const COLORS = ["#F0603A", "#7C4DE0", "#3AA06B", "#2F6BF0", "#F2A413", "#E0457B"
 
 export function FamilyTab() {
   const kids = useQuery(api.kids.listMine, {});
+  const confirmStatus = useQuery(api.emailConfirm.status, {});
+  const resendConfirm = useMutation(api.emailConfirm.resend);
+  const [resendNote, setResendNote] = useState("");
   const settings = useQuery(api.familySettings.getMine, {});
   const createKid = useMutation(api.kids.create);
   const updateKid = useMutation(api.kids.update);
@@ -92,8 +95,35 @@ export function FamilyTab() {
     <div className="max-w-4xl mx-auto space-y-8">
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-navy">Your family</h1>
-        <p className="text-navy/60 mt-1">Set things once here. SafeTunes, SafeTube and SafeStudy pick them up within a minute.</p>
+        <p className="text-navy/60 mt-1">Set things once here. SafeTunes, SafeTube and SafeStudy pick them up the next time your kid opens them.</p>
       </div>
+
+      {confirmStatus?.pending && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-5 py-4 text-sm text-amber-900">
+          <p className="font-semibold text-base mb-1">Confirm your email so your kids can sign in</p>
+          <p>
+            We sent a link to {confirmStatus.email ?? "your email"}. Until you click it, your kids can&apos;t sign in to
+            SafeTunes, SafeTube or SafeStudy. You can set everything up meanwhile.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              onClick={async () => {
+                setResendNote("");
+                try {
+                  const r = await resendConfirm({});
+                  setResendNote(r.ok ? "Sent. Check your inbox and spam folder." : r.error);
+                } catch {
+                  setResendNote("Couldn't send just now. Try again in a minute.");
+                }
+              }}
+              className="rounded-full bg-amber-900 text-white px-4 py-2 font-medium"
+            >
+              Send the link again
+            </button>
+            {resendNote && <span>{resendNote}</span>}
+          </div>
+        </div>
+      )}
 
       {error && <div className="rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm px-4 py-3">{error}</div>}
 

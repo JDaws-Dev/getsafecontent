@@ -85,6 +85,7 @@ const bundleValidator = v.object({
   updatedAt: v.number(),
   kids: v.array(bundleKidValidator),
   removedKids: v.optional(v.array(v.string())), // lowercased names removed on the hub
+  kidDoorHold: v.optional(v.boolean()),
 });
 
 type BundleKid = {
@@ -107,6 +108,7 @@ type Bundle = {
   updatedAt: number;
   kids: BundleKid[];
   removedKids?: string[];
+  kidDoorHold?: boolean;
 };
 
 /** Only photos stored on the hub are shown to kids; anything else is dropped. */
@@ -152,6 +154,7 @@ function normalizeBundle(raw: any, familyCode: string): Bundle | null {
       : undefined,
     updatedAt: num(raw.updatedAt) ?? Date.now(),
     kids,
+    kidDoorHold: raw.kidDoorHold === true,
     removedKids: Array.isArray(raw.removedKids)
       ? raw.removedKids.filter((n: unknown): n is string => typeof n === "string").map(normName)
       : [],
@@ -363,6 +366,7 @@ export const apply = internalMutation({
     const userPatch: Record<string, unknown> = {
       familySyncAppliedAt: args.bundle.updatedAt,
       familySyncVersion: FAMILY_SYNC_CODE_VERSION,
+      kidDoorHold: args.bundle.kidDoorHold ? true : undefined,
     };
     // Allowed hours are read in the family's clock; adopt the hub's timezone
     // when we have none yet (same as SafeTunes). Validate it first.

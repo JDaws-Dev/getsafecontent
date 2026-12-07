@@ -177,6 +177,13 @@ export const createUserWithPassword = internalMutation({
       `[signupInternal] Created user ${email} with status ${subscriptionStatus}`
     );
 
+    // Card-less trial: kids stay out until the email is confirmed (a kid can
+    // otherwise sign up with a made-up address and approve anything).
+    if (subscriptionStatus === "trial") {
+      await ctx.db.patch(userId, { emailConfirmPending: true });
+      await ctx.scheduler.runAfter(0, internal.emailConfirm.send, { userId });
+    }
+
     // Tell the owner. Scheduled (not awaited) so a mail hiccup can't fail signup.
     await ctx.scheduler.runAfter(0, internal.emails.sendAdminSignupNotification, {
       email,

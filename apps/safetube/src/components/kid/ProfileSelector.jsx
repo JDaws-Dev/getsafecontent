@@ -6,7 +6,7 @@ import { Lock } from 'lucide-react';
 import { isEmbedded } from '../../lib/embed';
 import KidAvatarIcon from './KidAvatarIcon';
 
-export default function ProfileSelector({ profiles, onSelect, familyCode, onChangeCode }) {
+export default function ProfileSelector({ profiles, onSelect, familyCode, onChangeCode, confirmEmailPending = false }) {
   const [isLoading, setIsLoading] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState(null);
   const [pinInput, setPinInput] = useState(['', '', '', '']);
@@ -189,8 +189,14 @@ export default function ProfileSelector({ profiles, onSelect, familyCode, onChan
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
                   </svg>
                 </div>
-                <p className="text-gray-700 font-medium mb-2">No profiles found for this family code.</p>
-                <p className="text-gray-500 text-sm">Ask your parent to create a profile for you.</p>
+                {confirmEmailPending ? (
+                  <p className="text-gray-700 font-medium">Almost ready! Ask your parent to confirm their email. We sent them a link.</p>
+                ) : (
+                  <>
+                    <p className="text-gray-700 font-medium mb-2">No profiles found for this family code.</p>
+                    <p className="text-gray-500 text-sm">Ask your parent to create a profile for you.</p>
+                  </>
+                )}
               </div>
             ) : (
               <div className="flex flex-wrap justify-center gap-4 sm:gap-6 max-w-2xl">

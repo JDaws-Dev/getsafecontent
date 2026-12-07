@@ -72,6 +72,12 @@ export const getKidProfilesByFamilyCode = query({
       return { profiles: [], isTrialExpired: true };
     }
 
+    // New trial whose parent hasn't confirmed their email: no kid sign-in yet
+    // (a kid could otherwise make their own parent account).
+    if (user.kidDoorHold) {
+      return { profiles: [], isTrialExpired: false, confirmEmailPending: true };
+    }
+
     const profiles = await ctx.db
       .query("kidProfiles")
       .withIndex("by_user", (q) => q.eq("userId", user._id))

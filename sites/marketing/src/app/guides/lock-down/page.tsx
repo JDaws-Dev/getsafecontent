@@ -242,8 +242,8 @@ const familyLinkPlaySteps = [
   </>,
   <>
     In <strong>Controls</strong> &gt; <strong>Apps</strong> (or <strong>App limits</strong>), set
-    these to <strong>Block</strong>: YouTube, YouTube Kids, Google TV, and any other browser
-    (Firefox, Edge, Opera and so on).
+    these to <strong>Block</strong>: YouTube, YouTube Kids, YouTube Music, Spotify, Google TV, and
+    any other browser (Firefox, Edge, Opera and so on).
   </>,
 ];
 
@@ -406,6 +406,18 @@ export default function LockDownGuidePage() {
               <Steps
                 items={[
                   <>Delete the YouTube and YouTube Kids apps if they&rsquo;re installed.</>,
+                  <>
+                    Delete other music apps too: YouTube Music, Spotify, Pandora and so on. They play
+                    anything, and SafeTunes can&rsquo;t see them.
+                  </>,
+                  <>
+                    Apple&rsquo;s own <strong>Music</strong> app: if your child&rsquo;s Apple ID is in your
+                    family&rsquo;s Apple Music plan, it plays the whole Apple Music catalog. Delete it (press
+                    and hold its icon, then Remove App), or block it with an <strong>App Limit</strong>. At
+                    the least, in <strong>Content &amp; Privacy Restrictions</strong> &gt;{" "}
+                    <strong>Content Restrictions</strong>, set <strong>Music, Podcasts, News, Fitness</strong>{" "}
+                    to <strong>Clean</strong>.
+                  </>,
                   <>
                     In <strong>Content &amp; Privacy Restrictions</strong> &gt;{" "}
                     <strong>iTunes &amp; App Store Purchases</strong>, set{" "}

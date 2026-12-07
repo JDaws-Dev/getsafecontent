@@ -45,6 +45,9 @@ export const getKidDoorProfiles = query({
       .withIndex("by_familyCode", (q) => q.eq("familyCode", code))
       .first();
     if (!user) return null;
+    // New trial whose parent hasn't confirmed their email: no kid sign-in yet
+    // (a kid could otherwise make their own parent account).
+    if (user.kidDoorHold) return [];
     const profiles = await ctx.db
       .query("kidProfiles")
       .withIndex("by_user", (q) => q.eq("userId", user._id))

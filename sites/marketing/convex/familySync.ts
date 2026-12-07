@@ -34,6 +34,8 @@ export const bundleByFamilyCode = internalQuery({
     return {
       familyCode,
       removedKids,
+      // Kids can't sign in until the parent confirms their email.
+      kidDoorHold: Boolean(parent.emailConfirmPending),
       timezone: settings?.timezone ?? parent.timezone ?? null,
       alertEmails: settings?.alertEmails ?? (parent.email ? [parent.email] : []),
       kids: await Promise.all(kids
@@ -51,7 +53,7 @@ export const bundleByFamilyCode = internalQuery({
           photoUrl: k.photoStorageId ? await ctx.storage.getUrl(k.photoStorageId) : null,
           updatedAt: k.updatedAt ?? k.createdAt,
         }))),
-      updatedAt: Math.max(settings?.updatedAt ?? 0, ...kids.map((k) => k.updatedAt ?? k.createdAt), 0),
+      updatedAt: Math.max(settings?.updatedAt ?? 0, parent.emailConfirmedAt ?? 0, ...kids.map((k) => k.updatedAt ?? k.createdAt), 0),
     };
   },
 });

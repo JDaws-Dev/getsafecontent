@@ -55,6 +55,7 @@ const bundleValidator = v.object({
   updatedAt: v.number(),
   kids: v.array(kidValidator),
   removedKids: v.optional(v.array(v.string())), // lowercased names removed on the hub
+  kidDoorHold: v.optional(v.boolean()),
 });
 
 type HubKid = {
@@ -75,6 +76,7 @@ type HubBundle = {
   updatedAt: number;
   kids: HubKid[];
   removedKids: string[];
+  kidDoorHold: boolean;
 };
 
 /**
@@ -119,6 +121,7 @@ function shapeBundle(raw: any): HubBundle | null {
       : [],
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : 0,
     kids,
+    kidDoorHold: raw.kidDoorHold === true,
     removedKids: Array.isArray(raw.removedKids)
       ? raw.removedKids.filter((n: unknown) => typeof n === "string" && n.trim()).map(nameKey)
       : [],
@@ -240,6 +243,7 @@ export const apply = internalMutation({
     const userUpdates: Record<string, any> = {
       familySyncAppliedAt: latest,
       familySyncVersion: FAMILY_SYNC_CODE_VERSION,
+      kidDoorHold: bundle.kidDoorHold ? true : undefined,
     };
     if (bundle.timezone && bundle.timezone !== user.timezone) {
       userUpdates.timezone = bundle.timezone;
