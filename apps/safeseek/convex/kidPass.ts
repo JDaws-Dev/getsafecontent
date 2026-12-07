@@ -60,6 +60,8 @@ export const redeemKidPass = mutation({
       .withIndex("by_familyCode", (q) => q.eq("familyCode", claims.fc))
       .first();
     if (!user) return { ok: false as const, reason: "no-family" as const, familyCode: claims.fc };
+    // Parent hasn't confirmed their email yet: no kid sign-in.
+    if (user.kidDoorHold) return { ok: false as const, reason: "no-profile" as const, familyCode: claims.fc };
 
     const profiles = await ctx.db
       .query("kidProfiles")

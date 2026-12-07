@@ -35,7 +35,9 @@ export const bundleByFamilyCode = internalQuery({
       familyCode,
       removedKids,
       // Kids can't sign in until the parent confirms their email.
-      kidDoorHold: Boolean(parent.emailConfirmPending),
+      // A paying or lifetime family is never held (a mistyped email can't
+      // strand them); support can also clear it with emailConfirm.adminClear.
+      kidDoorHold: Boolean(parent.emailConfirmPending) && parent.subscriptionStatus !== "active" && parent.subscriptionStatus !== "lifetime",
       timezone: settings?.timezone ?? parent.timezone ?? null,
       alertEmails: settings?.alertEmails ?? (parent.email ? [parent.email] : []),
       kids: await Promise.all(kids

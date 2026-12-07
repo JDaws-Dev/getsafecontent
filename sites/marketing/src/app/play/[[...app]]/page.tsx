@@ -139,7 +139,13 @@ export default function PlayPage() {
   useEffect(() => {
     try {
       const fromUrl = normalize(search.get("fc") || "");
-      const lock = lockOf();
+      let lock = lockOf();
+      // First visit since the lock shipped: the code this device already
+      // used owns it, not whatever code is in the address.
+      if (!lock) {
+        const prior = normalize(localStorage.getItem(CODE_KEY) || "");
+        if (prior.length === 6) { setLock(prior); lock = prior; }
+      }
       if (fromUrl.length === 6 && lock && fromUrl !== lock) {
         // Another family's code on this device: needs the owner's password.
         localStorage.setItem(CODE_KEY, lock);
@@ -269,8 +275,8 @@ export default function PlayPage() {
         try {
           if (code) sessionStorage.setItem(BAD_KEY, JSON.stringify({ code }));
           localStorage.removeItem(LAST_APP_KEY);
-          // No family has this code at all, so it can't own the device.
-          if (code && lockOf() === code) setLock(null);
+          // The lock stays: one app not knowing a family doesn't mean none
+          // does. A lock on a dead code unlocks with any password (kidDoor.ts).
         } catch { /* ignore */ }
         forget("bad-code");
       }
@@ -491,7 +497,7 @@ function SwitchFamily({ fromCode, toCode, solo, onCancel, onUnlocked }: {
     if (!password || busy) return;
     setBusy(true); setError("");
     try {
-      const r = await unlock({ fromCode, password });
+      const r = await unlock({ fromCode, password, toCode });
       if (r.ok) onUnlocked();
       else setError(r.error || "That password isn't right.");
     } catch {

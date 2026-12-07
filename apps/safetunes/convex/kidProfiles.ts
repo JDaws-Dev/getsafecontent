@@ -92,7 +92,7 @@ export async function kidSessionFor(
   profile: { _id: Doc<"kidProfiles">["_id"]; userId: Doc<"kidProfiles">["userId"] },
 ): Promise<string | null> {
   const parent = await ctx.db.get(profile.userId);
-  if (!parent?.familyCode) return null;
+  if (!parent?.familyCode || parent.kidDoorHold) return null;
   return await signKidSession({ fc: parent.familyCode, pid: profile._id });
 }
 
@@ -122,6 +122,8 @@ export const attemptKidPin = mutation({
   handler: async (ctx, args) => {
     const profile = await ctx.db.get(args.profileId);
     if (!profile?.pin) return { valid: false, locked: false };
+    // Parent hasn't confirmed their email yet: no kid sign-in.
+    if ((await ctx.db.get(profile.userId))?.kidDoorHold) return { valid: false, locked: false };
     const result = await checkKidPinWithLockout(ctx, profile, args.pin);
     // On success also hand back a kid session (see kidSessionFor).
     if (result.valid) return { ...result, kidSession: await kidSessionFor(ctx, profile) };

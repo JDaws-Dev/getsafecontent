@@ -246,6 +246,12 @@ export const apply = internalMutation({
       .first();
     if (!parent) return { applied: false, reason: "no_local_parent" as const };
 
+
+    // The hold (email not confirmed) can lift without the bundle's timestamp
+    // moving (e.g. the family starts paying), so check it even when unchanged.
+    if (Boolean(parent.kidDoorHold) !== Boolean(bundle.kidDoorHold)) {
+      await ctx.db.patch(parent._id, { kidDoorHold: bundle.kidDoorHold ? true : undefined });
+    }
     // Unchanged since last apply (by code that already did everything this
     // code does) → nothing to do.
     if (

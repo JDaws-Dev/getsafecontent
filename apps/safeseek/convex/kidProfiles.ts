@@ -228,6 +228,8 @@ export const verifyKidPin = mutation({
   handler: async (ctx, args) => {
     const profile = await ctx.db.get(args.profileId);
     if (!profile) return { valid: false, locked: false };
+    // Parent hasn't confirmed their email yet: no kid sign-in.
+    if ((await ctx.db.get(profile.userId))?.kidDoorHold) return { valid: false, locked: false };
     if (!profile.pin) return { valid: true, locked: false };
 
     const now = Date.now();

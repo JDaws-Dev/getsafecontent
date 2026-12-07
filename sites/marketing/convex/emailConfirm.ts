@@ -149,3 +149,15 @@ export const resend = mutation({
     return { ok: true as const };
   },
 });
+
+/** Support: confirm a family by hand (e.g. they mistyped their email). */
+export const adminClear = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, { email }) => {
+    const u = await ctx.db.query("users").withIndex("email", (q) => q.eq("email", email.toLowerCase().trim())).first();
+    if (!u) return { ok: false };
+    const now = Date.now();
+    await ctx.db.patch(u._id, { emailConfirmPending: undefined, emailConfirmTokenHash: undefined, emailConfirmedAt: now });
+    return { ok: true };
+  },
+});

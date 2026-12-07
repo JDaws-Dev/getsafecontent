@@ -244,6 +244,12 @@ export const apply = internalMutation({
       .first();
     if (!user) return { applied: false, reason: "no_local_family" as const };
 
+
+    // The hold (email not confirmed) can lift without the bundle's timestamp
+    // moving (e.g. the family starts paying), so check it even when unchanged.
+    if (Boolean(user.kidDoorHold) !== Boolean(args.bundle.kidDoorHold)) {
+      await ctx.db.patch(user._id, { kidDoorHold: args.bundle.kidDoorHold ? true : undefined });
+    }
     if (
       user.familySyncAppliedAt === args.bundle.updatedAt &&
       (user.familySyncVersion ?? 1) >= FAMILY_SYNC_CODE_VERSION

@@ -2,6 +2,7 @@ import { convexAuth, getAuthUserId } from "@convex-dev/auth/server";
 import { Password } from "@convex-dev/auth/providers/Password";
 import Google from "@auth/core/providers/google";
 import { ResendOTPPasswordReset } from "./ResendOTPPasswordReset";
+import { internal } from "./_generated/api";
 
 /**
  * Central Auth for Safe Family
@@ -94,6 +95,13 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
         }),
         timestamp: now,
       });
+
+      // Password sign-ups must confirm their email before kids can sign in
+      // (see emailConfirm.ts). Google has already checked the address.
+      if (args.type !== "oauth") {
+        await ctx.db.patch(userId, { emailConfirmPending: true });
+        await ctx.scheduler.runAfter(0, internal.emailConfirm.send, { userId });
+      }
 
       console.log(
         `[afterUserCreatedOrUpdated] Initialized Safe Family user: ${user.email} with ${trialDays}-day trial`

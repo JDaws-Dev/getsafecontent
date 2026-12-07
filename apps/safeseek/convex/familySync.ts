@@ -228,6 +228,12 @@ export const apply = internalMutation({
       .first();
     if (!user) return { applied: false, reason: "no_user" };
 
+
+    // The hold (email not confirmed) can lift without the bundle's timestamp
+    // moving (e.g. the family starts paying), so check it even when unchanged.
+    if (Boolean(user.kidDoorHold) !== Boolean(bundle.kidDoorHold)) {
+      await ctx.db.patch(user._id, { kidDoorHold: bundle.kidDoorHold ? true : undefined });
+    }
     // Newest timestamp anywhere in the bundle — the hub's top-level updatedAt
     // may or may not move when a single kid changes, so take the max.
     const latest = Math.max(bundle.updatedAt, ...bundle.kids.map((k) => k.updatedAt));
