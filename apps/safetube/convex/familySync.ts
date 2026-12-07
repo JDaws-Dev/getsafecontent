@@ -31,7 +31,7 @@ const APP = "safetube";
 // Bump when `apply` starts writing something new, so every family re-applies
 // once even though the hub bundle hasn't changed. 2 = kid names follow the hub.
 // 3 = hub allowed hours (bedtime) + timezone.
-const FAMILY_SYNC_CODE_VERSION = 4; // 4: kid photos
+const FAMILY_SYNC_CODE_VERSION = 5; // 4: kid photos, 5: hide kids removed on the hub
 
 // SafeTube's `ageRange` column is a legacy string with no local writer; the
 // only values in the fleet are SafeTunes' buckets, so we use those.
@@ -84,6 +84,7 @@ const bundleValidator = v.object({
   alertEmails: v.optional(v.array(v.string())),
   updatedAt: v.number(),
   kids: v.array(bundleKidValidator),
+  removedKids: v.optional(v.array(v.string())), // lowercased names removed on the hub
 });
 
 type BundleKid = {
@@ -105,6 +106,7 @@ type Bundle = {
   alertEmails?: string[];
   updatedAt: number;
   kids: BundleKid[];
+  removedKids?: string[];
 };
 
 /** Only photos stored on the hub are shown to kids; anything else is dropped. */
@@ -150,6 +152,9 @@ function normalizeBundle(raw: any, familyCode: string): Bundle | null {
       : undefined,
     updatedAt: num(raw.updatedAt) ?? Date.now(),
     kids,
+    removedKids: Array.isArray(raw.removedKids)
+      ? raw.removedKids.filter((n: unknown): n is string => typeof n === "string").map(normName)
+      : [],
   };
 }
 
@@ -174,7 +179,7 @@ export const localFamily = internalQuery({
       userId: user._id,
       familySyncAppliedAt: user.familySyncAppliedAt ?? null,
       familySyncBootstrappedAt: user.familySyncBootstrappedAt ?? null,
-      kids: profiles.map((p) => ({
+      kids: profiles.filter((p) => !p.hiddenByHub).map((p) => ({
         name: p.name,
         age: ageRangeToAge(p.ageRange),
         color: p.color,
@@ -340,6 +345,17 @@ export const apply = internalMutation({
 
       if (Object.keys(patch).length > 0) {
         await ctx.db.patch(profileId, patch);
+        patched++;
+      }
+    }
+
+    // Kids removed on the hub: hide the local copy (never delete: history
+    // stays). A profile an active hub kid matched this pass is shown again.
+    const removed = new Set(args.bundle.removedKids ?? []);
+    for (const p of profiles) {
+      const hide = !claimed.has(p._id) && removed.has(normName(p.name));
+      if (Boolean(p.hiddenByHub) !== hide) {
+        await ctx.db.patch(p._id, { hiddenByHub: hide ? true : undefined });
         patched++;
       }
     }

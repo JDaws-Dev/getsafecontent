@@ -23,7 +23,6 @@ const AppLandingPage = lazy(() => import('./pages/AppLandingPage'));
 const ChildLoginPage = lazy(() => import('./pages/ChildLoginPage'));
 const PlayerPage = lazy(() => import('./pages/PlayerPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
-const OnboardingPage = lazy(() => import('./pages/OnboardingPage'));
 const SupportPage = lazy(() => import('./pages/SupportPage'));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
 const TermsPage = lazy(() => import('./pages/TermsPage'));
@@ -134,7 +133,7 @@ function App() {
                 <Route path="/landing-old" element={<LandingPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
-                <Route path="/onboarding" element={<OnboardingPage />} />
+                <Route path="/onboarding" element={<Navigate to="/admin" replace />} />
                 <Route path="/child-login" element={<ChildLoginPage />} />
                 <Route path="/play" element={<ChildLoginPage />} />
                 <Route path="/kids" element={<ChildLoginPage />} />

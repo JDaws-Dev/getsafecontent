@@ -11,6 +11,8 @@ function AdminPage() {
   const navigate = useNavigate();
   const logAccessDenied = useMutation(api.subscriptionEvents.logAccessDenied);
   const ensureUser = useMutation(api.userSync.ensureSafeTunesUser);
+  const updateUser = useMutation(api.users.updateUser);
+  const markedSetupRef = useRef(false);
   // Track if we should redirect - gives session time to settle after login
   const [sessionChecked, setSessionChecked] = useState(false);
   const sessionCheckTimerRef = useRef(null);
@@ -105,11 +107,13 @@ function AdminPage() {
     // Note: 'inactive' status users are handled in the render below, not redirected
     // They have valid credentials but aren't entitled to SafeTunes
 
-    // If logged in but haven't completed onboarding (and have valid subscription), redirect to onboarding
-    const validActiveStatuses = ['active', 'trial', 'lifetime'];
-    if (currentUser && !currentUser.onboardingCompleted && validActiveStatuses.includes(currentUser.subscriptionStatus)) {
-      navigate('/onboarding');
-      return;
+    // Kids are added once, on the main site's Family page, and copied in
+    // here. SafeTunes' own setup screen asked for them again and made
+    // duplicates (Dec 2026), so new parents skip it: mark setup done, stay.
+    if (currentUser && !currentUser.onboardingCompleted && !markedSetupRef.current && token) {
+      markedSetupRef.current = true;
+      updateUser({ userToken: token, userId: currentUser._id, onboardingCompleted: true })
+        .catch((e) => console.error('Could not mark setup done:', e));
     }
 
     // Check subscription status - only redirect for expired/cancelled, not inactive
@@ -143,7 +147,7 @@ function AdminPage() {
         return;
       }
     }
-  }, [isAuthenticated, currentUser, isPending, sessionChecked, navigate, logAccessDenied]);
+  }, [isAuthenticated, currentUser, isPending, sessionChecked, navigate, logAccessDenied, token, updateUser]);
 
   // Show loading while checking auth (either still pending or waiting for session to settle)
   if (isPending || !sessionChecked || !isAuthenticated || !currentUser) {

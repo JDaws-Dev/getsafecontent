@@ -41,7 +41,8 @@ export function FamilyTab() {
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob });
       if (!res.ok) throw new Error("That photo didn't upload. Please try again.");
       const { storageId } = await res.json();
-      await setKidPhoto({ kidId, storageId });
+      const out = await setKidPhoto({ kidId, storageId });
+      if (!out.ok) throw new Error(out.error);
     }).finally(() => setPhotoBusy(null));
   };
   const updateSettings = useMutation(api.familySettings.updateMine);

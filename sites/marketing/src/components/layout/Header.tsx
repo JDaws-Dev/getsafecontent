@@ -93,7 +93,7 @@ export default function Header() {
               Sign in
             </Link>
             <a
-              href="#pricing"
+              href="/signup"
               className="btn-peach inline-flex items-center justify-center px-3.5 sm:px-5 py-2 text-sm font-medium whitespace-nowrap"
             >
               <span className="sm:hidden">Free trial</span>

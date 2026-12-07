@@ -68,6 +68,7 @@ export default defineSchema({
   // Kid profiles
   kidProfiles: defineTable({
     photoUrl: v.optional(v.string()), // parent-uploaded photo, synced from the hub
+    hiddenByHub: v.optional(v.boolean()), // parent removed this kid on the hub
     userId: v.id("users"), // Parent/owner
     name: v.string(),
     avatar: v.optional(v.string()),

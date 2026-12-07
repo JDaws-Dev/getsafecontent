@@ -209,15 +209,28 @@ export const setPin = mutation({
 });
 
 /** One-time upload URL for a child's profile photo (signed-in parents only). */
+const PHOTO_UPLOADS_PER_HOUR = 20;
+
 export const generatePhotoUploadUrl = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireParent(ctx);
+    const parentUserId = await requireParent(ctx);
+    const since = Date.now() - 60 * 60 * 1000;
+    const recent = await ctx.db
+      .query("photoUploads")
+      .withIndex("by_parent_and_at", (q) => q.eq("parentUserId", parentUserId).gt("at", since))
+      .take(PHOTO_UPLOADS_PER_HOUR);
+    if (recent.length >= PHOTO_UPLOADS_PER_HOUR) {
+      throw new Error("That's a lot of photos for one hour. Please try again a little later.");
+    }
+    await ctx.db.insert("photoUploads", { parentUserId, at: Date.now() });
     return await ctx.storage.generateUploadUrl();
   },
 });
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+// Raster photos only: no SVG (it can carry script) or other file types.
+const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 /** Attach an uploaded photo to a child, or clear it (storageId null). */
 export const setPhoto = mutation({
@@ -227,14 +240,16 @@ export const setPhoto = mutation({
     if (args.storageId) {
       const meta = await ctx.db.system.get(args.storageId);
       if (!meta) throw new Error("That photo didn't upload. Please try again.");
-      if (!(meta.contentType ?? "").startsWith("image/") || meta.size > MAX_PHOTO_BYTES) {
+      if (!PHOTO_TYPES.has(meta.contentType ?? "") || meta.size > MAX_PHOTO_BYTES) {
+        // Return (not throw) so the delete actually commits.
         await ctx.storage.delete(args.storageId);
-        throw new Error("Please choose a photo (JPG or PNG).");
+        return { ok: false as const, error: "Please choose a photo (JPG or PNG)." };
       }
     }
     const old = kid.photoStorageId;
     await ctx.db.patch(kid._id, { photoStorageId: args.storageId ?? undefined, updatedAt: Date.now() });
     if (old && old !== args.storageId) await ctx.storage.delete(old);
+    return { ok: true as const };
   },
 });
 

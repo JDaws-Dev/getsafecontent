@@ -25,7 +25,8 @@ export const getProfiles = query({
       .query("kidProfiles")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
-    return profiles.map(sanitizeProfile);
+    // Kids the parent removed on the main site stay hidden (history kept).
+    return profiles.filter((p) => !p.hiddenByHub).map(sanitizeProfile);
   },
 });
 
@@ -48,7 +49,7 @@ export const getKidDoorProfiles = query({
       .query("kidProfiles")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
       .collect();
-    return profiles.map(kidDoorProfile);
+    return profiles.filter((p) => !p.hiddenByHub).map(kidDoorProfile);
   },
 });
 

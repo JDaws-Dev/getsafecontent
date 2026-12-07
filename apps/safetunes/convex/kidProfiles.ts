@@ -18,10 +18,11 @@ export const getKidProfiles = query({
   args: { userId: v.id("users"), userToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
     await requireOwner(ctx, args.userToken, args.userId, "kidProfiles.getKidProfiles");
-    return await ctx.db
+    // Kids the parent removed on the main site stay hidden (history kept).
+    return (await ctx.db
       .query("kidProfiles")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
-      .collect();
+      .collect()).filter((p) => !p.hiddenByHub);
   },
 });
 
@@ -51,7 +52,7 @@ export const getKidProfilesByFamilyCode = query({
     return {
       userId: user._id,
       familyName: user.name,
-      profiles: profiles.map(kidSafeProfile),
+      profiles: profiles.filter((p) => !p.hiddenByHub).map(kidSafeProfile),
     };
   },
 });

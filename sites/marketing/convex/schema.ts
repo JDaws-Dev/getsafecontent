@@ -233,6 +233,12 @@ export default defineSchema({
   // One row per password-reset email request, for a per-email cap that holds
   // across isolates (the in-memory per-IP limit in authEndpoints.ts doesn't).
   // Rows older than a day are deleted by passwordReset.cleanupExpiredTokens.
+  // One row per kid-photo upload URL handed out, for the hourly cap.
+  photoUploads: defineTable({
+    parentUserId: v.id("users"),
+    at: v.number(),
+  }).index("by_parent_and_at", ["parentUserId", "at"]),
+
   passwordResetRequests: defineTable({
     email: v.string(),
     requestedAt: v.number(),

@@ -1,5 +1,5 @@
 import { isEmbedded, shouldRedirectToHubDashboard, topNavigate, HUB_DASHBOARD } from '../lib/embed';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -97,6 +97,17 @@ export default function AdminDashboard() {
 
   // Use the current user from Convex Auth as userData
   const userData = currentUser;
+
+  // Kids are added once, on the main site's Family page, and copied in here.
+  // SafeTube's own setup screen asked for them again and made duplicates
+  // (Dec 2026), so new parents skip it: mark setup done and stay here.
+  const completeOnboarding = useMutation(api.users.completeOnboarding);
+  const markedSetupRef = useRef(false);
+  useEffect(() => {
+    if (markedSetupRef.current || !userData?._id || userData.onboardingCompleted !== false || !token) return;
+    markedSetupRef.current = true;
+    completeOnboarding({ userId: userData._id, userToken: token }).catch((e) => console.error('Could not mark setup done:', e));
+  }, [userData?._id, userData?.onboardingCompleted, token, completeOnboarding]);
 
   // Mirror the hub's universal family settings (kid PINs, paused, requests,
   // colour, age) onto this app's kid profiles. Once per load, fire-and-forget:
@@ -225,13 +236,6 @@ export default function AdminDashboard() {
         </div>
       </div>
     );
-  }
-
-  // Redirect to onboarding if not completed (only for new users who have this field set to false)
-  // Existing users without this field (undefined) should NOT be redirected
-  if (userData.onboardingCompleted === false && userData.subscriptionStatus === "trial") {
-    navigate('/onboarding');
-    return null;
   }
 
   // Show UpgradePrompt for inactive users (have credentials but not entitled to SafeTube)

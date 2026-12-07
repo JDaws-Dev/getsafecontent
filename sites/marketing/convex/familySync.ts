@@ -25,8 +25,15 @@ export const bundleByFamilyCode = internalQuery({
       const set = new Set<string>([key, ...(hit?.matchKeys ?? []), ...(hit ? [hit.canonicalName.trim().toLowerCase()] : [])]);
       return Array.from(set);
     };
+    // Kids the parent removed on the hub. Apps hide their local copies of
+    // these (apps never delete), unless an active kid has the same name.
+    const activeKeys = new Set(kids.filter((k) => !k.archived).flatMap((k) => aliasesFor(k.name)));
+    const removedKids = Array.from(new Set(
+      kids.filter((k) => k.archived).flatMap((k) => aliasesFor(k.name)).filter((key) => !activeKeys.has(key)),
+    ));
     return {
       familyCode,
+      removedKids,
       timezone: settings?.timezone ?? parent.timezone ?? null,
       alertEmails: settings?.alertEmails ?? (parent.email ? [parent.email] : []),
       kids: await Promise.all(kids
@@ -83,6 +90,11 @@ export const bootstrapKids = internalMutation({
     };
     const byCanonical = new Map(existing.filter((k) => !k.archived).map((k) => [canonical(k.name).toLowerCase(), k]));
     const known = new Set(byCanonical.keys());
+    // A kid the parent removed here must not come back because an app still
+    // has its local copy.
+    const removed = new Set(
+      existing.filter((k) => k.archived).map((k) => canonical(k.name).toLowerCase()).filter((key) => !known.has(key)),
+    );
     let adopted = 0;
     let filled = 0;
     const now = Date.now();
@@ -91,6 +103,7 @@ export const bootstrapKids = internalMutation({
       const name = canonical(kid.name);
       if (!name) continue;
       const have = byCanonical.get(name.toLowerCase());
+      if (!have && removed.has(name.toLowerCase())) continue;
       if (have) {
         // Known child: FILL GAPS only. Each app owns different facts (SafeTunes
         // has allowed hours, SafeReads has ages, SafeTube has the PIN) and the

@@ -54,6 +54,7 @@ export default defineSchema({
   // Kid profiles - each kid has their own search settings
   kidProfiles: defineTable({
     photoUrl: v.optional(v.string()), // parent-uploaded photo, synced from the hub
+    hiddenByHub: v.optional(v.boolean()), // parent removed this kid on the hub
     userId: v.id("users"),
     name: v.string(),
     color: v.string(),

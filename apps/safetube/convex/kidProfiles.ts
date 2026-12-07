@@ -24,7 +24,8 @@ export const getKidProfiles = query({
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
 
-    return profiles.sort((a, b) => a.createdAt - b.createdAt);
+    // Kids the parent removed on the main site stay hidden (history kept).
+    return profiles.filter((p) => !p.hiddenByHub).sort((a, b) => a.createdAt - b.createdAt);
   },
 });
 
@@ -81,6 +82,7 @@ export const getKidProfilesByFamilyCode = query({
     // happens server-side via attemptKidPin.
     return {
       profiles: profiles
+        .filter((p) => !p.hiddenByHub)
         .sort((a, b) => a.createdAt - b.createdAt)
         .map(kidFacingProfile),
       isTrialExpired: false,
@@ -107,6 +109,12 @@ export const createKidProfile = mutation({
       .query("kidProfiles")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
+
+    // Never make a second kid with the same name in one family (the hub sync
+    // may already have created this kid). Reuse it.
+    const wanted = args.name.trim().toLowerCase();
+    const same = existing.find((p) => p.name.trim().toLowerCase() === wanted);
+    if (same) return same._id;
 
     const usedIcons = new Set(existing.map((p) => p.icon));
     const usedColors = new Set(existing.map((p) => p.color));

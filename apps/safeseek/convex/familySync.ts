@@ -30,7 +30,7 @@ const CENTRAL_URL =
 const APP = "safestudy";
 // Bump when `apply` starts writing something new, so every family re-applies
 // once even though the hub bundle hasn't changed. 2 = kid names follow the hub.
-const FAMILY_SYNC_CODE_VERSION = 3; // 3: kid photos
+const FAMILY_SYNC_CODE_VERSION = 4; // 3: kid photos, 4: hide kids removed on the hub
 
 // ─── Bundle shape (what the hub sends, trimmed to the fields we use) ─────────
 const kidValidator = v.object({
@@ -54,6 +54,7 @@ const bundleValidator = v.object({
   alertEmails: v.array(v.string()),
   updatedAt: v.number(),
   kids: v.array(kidValidator),
+  removedKids: v.optional(v.array(v.string())), // lowercased names removed on the hub
 });
 
 type HubKid = {
@@ -73,6 +74,7 @@ type HubBundle = {
   alertEmails: string[];
   updatedAt: number;
   kids: HubKid[];
+  removedKids: string[];
 };
 
 /**
@@ -117,6 +119,9 @@ function shapeBundle(raw: any): HubBundle | null {
       : [],
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : 0,
     kids,
+    removedKids: Array.isArray(raw.removedKids)
+      ? raw.removedKids.filter((n: unknown) => typeof n === "string" && n.trim()).map(nameKey)
+      : [],
   };
 }
 
@@ -178,7 +183,7 @@ export const localKidsForBootstrap = internalQuery({
       .collect();
     return {
       bootstrappedAt: user.familySyncBootstrappedAt ?? null,
-      kids: profiles.map((p) => ({
+      kids: profiles.filter((p) => !p.hiddenByHub).map((p) => ({
         name: p.name,
         // SafeStudy stores a {min,max} range (the UI writes min === max);
         // the hub wants one number, so send the midpoint.
@@ -362,6 +367,17 @@ export const apply = internalMutation({
             await ctx.db.patch(r._id, { kidName: hubName });
           }
         }
+      }
+    }
+
+    // Kids removed on the hub: hide the local copy (never delete: history
+    // stays). A profile an active hub kid matched this pass is shown again.
+    const removed = new Set(bundle.removedKids ?? []);
+    for (const p of profiles) {
+      const hide = !claimed.has(p._id) && removed.has(nameKey(p.name));
+      if (Boolean(p.hiddenByHub) !== hide) {
+        await ctx.db.patch(p._id, { hiddenByHub: hide ? true : undefined });
+        patched++;
       }
     }
 

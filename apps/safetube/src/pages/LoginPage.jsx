@@ -33,12 +33,8 @@ export default function LoginPage() {
   // Redirect to admin or onboarding if already logged in
   useEffect(() => {
     if (isAuthenticated && currentUser && !isPending) {
-      // If onboarding not completed, go to onboarding
-      if (currentUser.onboardingCompleted === false) {
-        navigate('/onboarding');
-      } else {
-        navigate('/admin');
-      }
+      // Kids are set up on the main site, so everyone goes to the dashboard.
+      navigate('/admin');
     }
   }, [isAuthenticated, currentUser, isPending, navigate]);
 
