@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import { AVATAR_ICONS, COLORS } from '../../constants/avatars';
@@ -51,9 +51,14 @@ function AlbumModal({ isOpen, onClose, album, userId, selectedKidId, selectedKid
   const bulkAssignSongsToKid = useMutation(api.songs.bulkAssignSongsToKid);
 
   // Get song access by kid
-  const songAccessByKid = useQuery(api.songs.getSongAccessByKid,
+  const songAccessPairs = useQuery(api.songs.getSongAccessByKid,
     userId ? { userToken: token ?? undefined, userId } : 'skip'
-  ) || {};
+  );
+  // The server sends [songId, kidIds] pairs (an object is capped at 1024 keys).
+  const songAccessByKid = useMemo(() => {
+    if (Array.isArray(songAccessPairs)) return Object.fromEntries(songAccessPairs);
+    return songAccessPairs || {};
+  }, [songAccessPairs]);
 
   // Helper functions
   const getColorClass = (colorId) => {

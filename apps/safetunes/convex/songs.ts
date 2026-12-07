@@ -399,7 +399,10 @@ export const getSongAccessByKid = query({
       }
     }
 
-    return accessMap;
+    // Returned as [songId, kidIds] pairs: a Convex object may have at most
+    // 1024 fields, and a big family library (1,321 songs, Dec 2026) crashed
+    // the parent Music tab when this was a plain object.
+    return Object.entries(accessMap);
   },
 });
 
