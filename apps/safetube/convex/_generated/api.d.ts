@@ -40,6 +40,7 @@ import type * as sharedScreenTime from "../sharedScreenTime.js";
 import type * as stripe from "../stripe.js";
 import type * as stripeActions from "../stripeActions.js";
 import type * as subscriptionEvents from "../subscriptionEvents.js";
+import type * as supportTrial from "../supportTrial.js";
 import type * as syncFamilyCode from "../syncFamilyCode.js";
 import type * as timeLimits from "../timeLimits.js";
 import type * as trialExpiration from "../trialExpiration.js";
@@ -90,6 +91,7 @@ declare const fullApi: ApiFromModules<{
   stripe: typeof stripe;
   stripeActions: typeof stripeActions;
   subscriptionEvents: typeof subscriptionEvents;
+  supportTrial: typeof supportTrial;
   syncFamilyCode: typeof syncFamilyCode;
   timeLimits: typeof timeLimits;
   trialExpiration: typeof trialExpiration;

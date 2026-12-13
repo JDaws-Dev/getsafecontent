@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import musicKitService from '../config/musickit';
@@ -46,6 +46,15 @@ export function useKidAppleMusicConnect({ onConnected } = {}) {
   const [pinOpen, setPinOpen] = useState(false);
   const [pinError, setPinError] = useState('');
   const [pinBusy, setPinBusy] = useState(false);
+  // When a song tap needs the PIN, the tap waits here until the kid answers.
+  const pinWaiter = useRef(null);
+  const settlePin = (value) => {
+    const resolve = pinWaiter.current;
+    pinWaiter.current = null;
+    resolve?.(value);
+  };
+  // Never leave a song tap waiting after the kid page goes away.
+  useEffect(() => () => settlePin(false), []);
 
   const apply = useCallback(async (token) => {
     const ok = await musicKitService.useSharedMusicUserToken(token);
@@ -89,6 +98,38 @@ export function useKidAppleMusicConnect({ onConnected } = {}) {
     }
   }, [claimForKid, apply, onConnected]);
 
+  /**
+   * For play buttons: borrow the parent's sign-in, asking for the PIN if
+   * needed, and resolve true once connected (false if the kid closes the PIN box).
+   */
+  const connectForPlay = useCallback(async () => {
+    const session = readKidSession();
+    const result = session ? await claimForKid(session).catch(() => null) : null;
+    if (result?.status === 'ok') return apply(result.musicUserToken);
+    if (result?.status === 'pinRequired') {
+      settlePin(false);
+      setPinError('');
+      setPinOpen(true);
+      return new Promise((resolve) => { pinWaiter.current = resolve; });
+    }
+    if (!result) {
+      const err = new Error('Could not reach SafeTunes');
+      err.code = 'OFFLINE';
+      throw err;
+    }
+    // Parent hasn't connected Apple Music: Apple's own sign-in is the only way.
+    try {
+      await musicKitService.authorize();
+    } catch (error) {
+      if (result.status === 'notConnected' && error.code === 'POPUP_BLOCKED') {
+        error.userMessage = PARENT_NOT_CONNECTED;
+      }
+      throw error;
+    }
+    onConnected?.();
+    return true;
+  }, [claimForKid, apply, onConnected]);
+
   const submitPin = useCallback(async (pin) => {
     const session = readKidSession();
     if (!session) return;
@@ -96,14 +137,16 @@ export function useKidAppleMusicConnect({ onConnected } = {}) {
     try {
       const result = await claimForKid({ ...session, pin });
       if (result?.status === 'ok') {
+        const ok = await apply(result.musicUserToken);
         setPinOpen(false);
-        await apply(result.musicUserToken);
+        settlePin(ok);
       } else if (result?.status === 'wrongPin') {
         const mins = Math.max(1, Math.ceil((result.retryAfterSeconds || 300) / 60));
         setPinError(result.locked ? `Too many tries. Ask a parent, or wait ${mins} min.` : 'That PIN is not right. Try again.');
       } else {
         setPinOpen(false);
         setPinError('');
+        settlePin(false);
       }
     } catch {
       setPinError('Something went wrong. Try again.');
@@ -115,12 +158,13 @@ export function useKidAppleMusicConnect({ onConnected } = {}) {
   return {
     connect,
     connectSilently,
+    connectForPlay,
     pinPrompt: {
       open: pinOpen,
       error: pinError,
       busy: pinBusy,
       onSubmit: submitPin,
-      onClose: () => setPinOpen(false),
+      onClose: () => { setPinOpen(false); settlePin(false); },
     },
   };
 }
@@ -137,7 +181,7 @@ export function KidPinPrompt({ open, error, busy, onSubmit, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 px-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/50 px-4" onClick={onClose}>
       <form
         onSubmit={submit}
         onClick={(e) => e.stopPropagation()}

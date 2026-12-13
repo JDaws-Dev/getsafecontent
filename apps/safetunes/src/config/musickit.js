@@ -210,6 +210,27 @@ class MusicKitService {
   }
 
   /**
+   * Kid pages register how to sign in (borrow the parent's Apple Music, asking
+   * for the PIN if the kid has one). Without it, play falls back to Apple's
+   * own sign-in window, which phones usually block mid-tap.
+   */
+  setKidConnect(fn) {
+    this.kidConnect = fn || null;
+  }
+
+  async ensureAuthorizedForPlay() {
+    if (this.isAuthorized || this.music?.isAuthorized) return;
+    if (this.kidConnect) {
+      const ok = await this.kidConnect();
+      if (ok && (this.isAuthorized || this.music?.isAuthorized)) return;
+      const err = new Error('Apple Music is not connected yet');
+      err.code = 'NEEDS_CONNECT';
+      throw err;
+    }
+    await this.authorize();
+  }
+
+  /**
    * Sign this device in with a token from another device (the parent's), no
    * popup involved. MusicKit validates and persists it exactly as if this
    * device had signed in itself. Returns whether the device is now signed in.
@@ -589,8 +610,7 @@ class MusicKitService {
     }
 
     if (!this.isAuthorized) {
-      console.log('Not authorized, requesting authorization...');
-      await this.authorize();
+      await this.ensureAuthorizedForPlay();
     }
 
     console.log('Attempting to play album:', albumId);
@@ -647,8 +667,7 @@ class MusicKitService {
     }
 
     if (!this.isAuthorized) {
-      console.log('Not authorized, requesting authorization...');
-      await this.authorize();
+      await this.ensureAuthorizedForPlay();
     }
 
     if (!tracks || tracks.length === 0) {
@@ -774,8 +793,7 @@ class MusicKitService {
     }
 
     if (!this.isAuthorized) {
-      console.log('Not authorized, requesting authorization...');
-      await this.authorize();
+      await this.ensureAuthorizedForPlay();
     }
 
     console.log('Attempting to play song:', songId);
@@ -1011,7 +1029,7 @@ class MusicKitService {
     }
 
     if (!this.isAuthorized) {
-      await this.authorize();
+      await this.ensureAuthorizedForPlay();
     }
 
     try {

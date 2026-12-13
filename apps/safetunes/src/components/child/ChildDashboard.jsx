@@ -192,7 +192,37 @@ function ChildDashboard({ onLogout }) {
   const kidMusicConnect = useKidAppleMusicConnect({
     onConnected: () => setIsMusicKitAuthorized(musicKitService.checkAuthorization()),
   });
-  const { connectSilently: connectMusicSilently } = kidMusicConnect;
+  const { connectSilently: connectMusicSilently, connectForPlay } = kidMusicConnect;
+  // A song tap while disconnected asks for the PIN here instead of failing.
+  useEffect(() => {
+    musicKitService.setKidConnect(async () => {
+      const ok = await connectForPlay();
+      // Phones may refuse to start sound this long after the tap. If nothing
+      // is playing shortly after connecting, say what to do.
+      if (ok) {
+        setTimeout(() => {
+          if (!musicKitService.music?.isPlaying) showToast('Apple Music is connected. Tap play to start your song.', 'info');
+        }, 2500);
+      }
+      return ok;
+    });
+    return () => musicKitService.setKidConnect(null);
+  }, [connectForPlay]);
+
+  // One message for a play that didn't start. Stays quiet when the kid just
+  // closed the PIN box.
+  const showPlayError = (err, what) => {
+    if (err?.code === 'NEEDS_CONNECT') return;
+    if (err?.userMessage) {
+      showToast(err.userMessage, 'error');
+      return;
+    }
+    if (err?.code === 'POPUP_BLOCKED' || err?.name === 'NotAllowedError') {
+      showToast(`Tap the ${what} again to play it.`, 'info');
+      return;
+    }
+    showToast(`Couldn't play this ${what}. Check your internet connection and try again.`, 'error');
+  };
 
   // New Player state for MiniPlayer/FullScreenPlayer
   const [showFullScreenPlayer, setShowFullScreenPlayer] = useState(false);
@@ -661,7 +691,7 @@ function ChildDashboard({ onLogout }) {
       }
     } catch (error) {
       console.error('Failed to add to queue:', error);
-      showToast('Failed to add to queue', 'error');
+      if (error?.code !== 'NEEDS_CONNECT') showToast('Failed to add to queue', 'error');
     }
   };
 
@@ -1358,14 +1388,7 @@ function ChildDashboard({ onLogout }) {
         stack: err.stack
       });
 
-      // Check if it's a subscription issue
-      if (err.message && err.message.includes('CONTENT_UNAVAILABLE')) {
-        showToast('Unable to play this album. This requires an active Apple Music subscription. Please make sure you are signed in to Apple Music with a paid subscription account.', 'error');
-      } else if (err.message && err.message.includes('subscription')) {
-        showToast('Unable to play this album. Please make sure you have an active Apple Music subscription.', 'error');
-      } else {
-        showToast(`Unable to play this album: ${err.message || 'Unknown error'}`, 'error');
-      }
+      showPlayError(err, 'album');
     }
   };
 
@@ -1456,7 +1479,7 @@ function ChildDashboard({ onLogout }) {
       }
     } catch (err) {
       console.error('Failed to play song:', err);
-      showToast('Unable to play this song. Please make sure you have an active Apple Music subscription.', 'error');
+      showPlayError(err, 'song');
     }
   };
 
@@ -1602,7 +1625,7 @@ function ChildDashboard({ onLogout }) {
         }
       } catch (err) {
         console.error('Failed to set shuffle:', err);
-        showToast('Failed to shuffle. Please try again.', 'error');
+        if (err?.code !== 'NEEDS_CONNECT') showToast('Failed to shuffle. Please try again.', 'error');
       }
     }
   };
@@ -2125,7 +2148,7 @@ function ChildDashboard({ onLogout }) {
       }
     } catch (err) {
       console.error('Failed to play playlist:', err);
-      showToast('Unable to play playlist. Please make sure you have an active Apple Music subscription.', 'error');
+      showPlayError(err, 'playlist');
     }
   };
 
@@ -4885,7 +4908,6 @@ function ChildDashboard({ onLogout }) {
                       {isConnectingMusic ? 'Connecting...' : 'Connect to Apple Music'}
                     </button>
                   )}
-                  <KidPinPrompt {...kidMusicConnect.pinPrompt} />
                 </div>
               </div>
 
@@ -5120,6 +5142,9 @@ function ChildDashboard({ onLogout }) {
           hideArtwork={shouldHideCurrentTrackArtwork()}
         />
       )}
+
+      {/* PIN box for borrowing the parent's Apple Music (from Settings or a song tap) */}
+      <KidPinPrompt {...kidMusicConnect.pinPrompt} />
 
       {/* New FullScreenPlayer */}
       <FullScreenPlayer

@@ -44,6 +44,7 @@ import type * as searchQueries from "../searchQueries.js";
 import type * as sharedScreenTime from "../sharedScreenTime.js";
 import type * as stripe from "../stripe.js";
 import type * as stripeActions from "../stripeActions.js";
+import type * as supportTrial from "../supportTrial.js";
 import type * as syncFamilyCode from "../syncFamilyCode.js";
 import type * as timeLimits from "../timeLimits.js";
 import type * as topicRequests from "../topicRequests.js";
@@ -102,6 +103,7 @@ declare const fullApi: ApiFromModules<{
   sharedScreenTime: typeof sharedScreenTime;
   stripe: typeof stripe;
   stripeActions: typeof stripeActions;
+  supportTrial: typeof supportTrial;
   syncFamilyCode: typeof syncFamilyCode;
   timeLimits: typeof timeLimits;
   topicRequests: typeof topicRequests;
